@@ -1,0 +1,112 @@
+package com.example.visiosafe.camera
+
+import android.content.Context
+import android.util.Log
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
+import com.google.mediapipe.framework.image.MediaImageBuilder
+
+@OptIn(ExperimentalGetImage::class)
+class FaceAnalyzer(
+    context: Context,
+    private val onFaceDetected:(
+        Boolean,
+        Float,
+        Float
+    )->Unit
+): ImageAnalysis.Analyzer {
+
+    private val detector: FaceLandmarker
+
+    init {
+
+        val options =
+            FaceLandmarker.FaceLandmarkerOptions
+                .builder()
+                .setBaseOptions(
+                    BaseOptions.builder()
+                        .setModelAssetPath(
+                            "face_landmarker.task"
+                        )
+                        .build()
+                )
+                .setNumFaces(1)
+                .setRunningMode(
+                    RunningMode.LIVE_STREAM
+                )
+                .setResultListener { result, _ ->
+
+                    Log.d(
+                        "FaceAnalyzer",
+                        "Caras: ${result.faceLandmarks().size}"
+                    )
+
+                    val detected =
+                        result.faceLandmarks()
+                            .isNotEmpty()
+
+                    if(detected){
+                        val landmarks= result.faceLandmarks()[0]
+                        val nose= landmarks[1]
+                        onFaceDetected(true, nose.x(), nose.y())
+
+                    }else{
+                        onFaceDetected(false, 0f, 0f)
+                    }
+                }
+                .setErrorListener {
+                    Log.e(
+                        "FaceAnalyzer",
+                        it.message ?: "Error"
+                    )
+                }
+                .build()
+
+        detector =
+            FaceLandmarker.createFromOptions(
+                context,
+                options
+            )
+    }
+
+    @ExperimentalGetImage
+    override fun analyze(
+        image: ImageProxy
+    ){
+
+        val mediaImage=image.image
+
+        if(mediaImage!=null){
+
+            try{
+
+                val mpImage=
+                    MediaImageBuilder(
+                        mediaImage
+                    ).build()
+
+                detector.detectAsync(
+                    mpImage,
+                    System.currentTimeMillis()
+                )
+
+            }
+            catch(e:Exception){
+
+                Log.e(
+                    "FaceAnalyzer",
+                    e.message ?: "Error"
+                )
+
+            }
+        }
+
+        image.close()
+
+    }
+
+}

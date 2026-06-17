@@ -80,7 +80,7 @@ fun PermissionsScreen(
 
                 Text(
                     "Acceso necesario",
-                    fontSize=34.sp,
+                    fontSize=28.sp,
                     color=Color.White,
                     fontWeight=FontWeight.Bold
                 )

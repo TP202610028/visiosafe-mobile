@@ -156,7 +156,7 @@ fun PrivacyScreen(
                 Text(
                     "Acepto y continúo",
                     fontWeight=FontWeight.Bold,
-                    fontSize=14.sp
+                    fontSize=16.sp
                 )
             }
         }

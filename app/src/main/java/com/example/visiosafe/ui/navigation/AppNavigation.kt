@@ -5,6 +5,7 @@ import androidx.navigation.compose.*
 import com.example.visiosafe.ui.screens.onboarding.OnboardingScreen
 import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
 import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
+import com.example.visiosafe.ui.screens.calibration.CalibrationScreen
 
 @Composable
 fun AppNavigation(){
@@ -52,6 +53,18 @@ fun AppNavigation(){
                         "calibration"
                     ){
                         popUpTo("permissions"){
+                            inclusive=true
+                        }
+                    }
+                }
+            )
+        }
+
+        composable("calibration"){
+            CalibrationScreen(
+                onCalibrationFinished = {
+                    navController.navigate("dashboard"){
+                        popUpTo("calibration"){
                             inclusive=true
                         }
                     }
