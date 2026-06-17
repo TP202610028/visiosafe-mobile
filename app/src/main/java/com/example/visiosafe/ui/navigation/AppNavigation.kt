@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.*
 import com.example.visiosafe.ui.screens.onboarding.OnboardingScreen
 import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
+import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
 
 @Composable
 fun AppNavigation(){
@@ -31,7 +32,31 @@ fun AppNavigation(){
         }
 
         composable("permissions"){
-            PermissionsScreen()
+            PermissionsScreen(
+                onContinue = {
+                    navController.navigate(
+                        "privacy"
+                    ) {
+                        popUpTo("permissions") {
+                            inclusive = true
+                        }
+                    }
+                }
+            )
+        }
+
+        composable("privacy"){
+            PrivacyScreen(
+                onContinue={
+                    navController.navigate(
+                        "calibration"
+                    ){
+                        popUpTo("permissions"){
+                            inclusive=true
+                        }
+                    }
+                }
+            )
         }
     }
 }

@@ -22,10 +22,12 @@ import androidx.compose.ui.unit.*
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.navigation.compose.rememberNavController
 
-@Preview(showBackground=true)
 @Composable
-fun PermissionsScreen(){
+fun PermissionsScreen(
+    onContinue: () -> Unit
+){
     var cameraGranted by remember {
         mutableStateOf(false)
     }
@@ -185,8 +187,8 @@ fun PermissionsScreen(){
                 colors= ButtonDefaults.buttonColors(
                     containerColor= Color(0xFF00C8FF)
                 ),
-                onClick={
-                    // iremos a calibración
+                onClick = {
+                    onContinue()
                 }
             ){
                 Text(
