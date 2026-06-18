@@ -15,16 +15,29 @@ import com.example.visiosafe.ui.screens.dashboard.MonitorScreen
 import com.example.visiosafe.ui.screens.dashboard.HistoryScreen
 import com.example.visiosafe.ui.screens.dashboard.SettingsScreen
 import kotlinx.coroutines.launch
+import android.os.SystemClock
 
 @Composable
 fun MainScreen() {
     var isMonitoring by remember {
         mutableStateOf(false)
     }
+    var turnStartedAtMillis by remember {
+        mutableStateOf<Long?>(null)
+    }
     val pagerState = rememberPagerState(
         pageCount = { bottomItems.size }
     )
     val scope = rememberCoroutineScope()
+
+    fun startTurn() {
+        isMonitoring = true
+        turnStartedAtMillis = SystemClock.elapsedRealtime()
+    }
+    fun endTurn() {
+        isMonitoring = false
+        turnStartedAtMillis = null
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -87,8 +100,12 @@ fun MainScreen() {
 
                 when (page) {
                     0 -> HomeScreen(
+                        isMonitoring = isMonitoring,
+                        turnStartedAtMillis = turnStartedAtMillis,
                         onStartTurn = {
-                            isMonitoring = true
+                            if (!isMonitoring) {
+                                startTurn()
+                            }
                             scope.launch {
                                 pagerState.animateScrollToPage(1)
                             }
@@ -96,11 +113,12 @@ fun MainScreen() {
                     )
                     1 -> MonitorScreen(
                         isMonitoring = isMonitoring,
+                        turnStartedAtMillis = turnStartedAtMillis,
                         onStartMonitoring = {
-                            isMonitoring = true
+                            startTurn()
                         },
                         onEndMonitoring = {
-                            isMonitoring = false
+                            endTurn()
                         }
                     )
                     2 -> HistoryScreen()

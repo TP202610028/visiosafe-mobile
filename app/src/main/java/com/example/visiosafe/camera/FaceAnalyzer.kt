@@ -38,6 +38,9 @@ class FaceAnalyzer(
                 .setRunningMode(
                     RunningMode.LIVE_STREAM
                 )
+                .setMinFaceDetectionConfidence(0.4f)
+                .setMinFacePresenceConfidence(0.4f)
+                .setMinTrackingConfidence(0.4f)
                 .setResultListener { result, _ ->
 
                     Log.d(

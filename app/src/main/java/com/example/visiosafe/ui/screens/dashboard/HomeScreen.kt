@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeScreen(
+    isMonitoring: Boolean,
+    turnStartedAtMillis: Long?,
     onStartTurn: () -> Unit
 ) {
     Column(
@@ -63,6 +65,8 @@ fun HomeScreen(
         )
 
         SystemStatusCard(
+            isMonitoring = isMonitoring,
+            turnStartedAtMillis = turnStartedAtMillis,
             onStartTurn = onStartTurn
         )
 
@@ -159,8 +163,40 @@ fun HomeScreen(
 
 @Composable
 fun SystemStatusCard(
+    isMonitoring: Boolean,
+    turnStartedAtMillis: Long?,
     onStartTurn: () -> Unit
 ) {
+    val title =
+        if (isMonitoring)
+            "MONITOREO ACTIVO"
+        else
+            "SISTEMA LISTO"
+    val statusText =
+        if (isMonitoring)
+            "ACTIVO"
+        else
+            "INACTIVO"
+    val statusColor =
+        if (isMonitoring)
+            Color(0xFF00E676)
+        else
+            Color(0xFF7F8AA8)
+    val description =
+        if (isMonitoring)
+            "El sistema está monitoreando el estado del conductor en tiempo real."
+        else
+            "Todos los sistemas operativos. Inicie el monitoreo para comenzar su turno."
+    val buttonText =
+        if (isMonitoring)
+            "Ver Monitoreo"
+        else
+            "Iniciar Turno"
+    val buttonColor =
+        if (isMonitoring)
+            Color(0xFF00E676)
+        else
+            Color(0xFF00C8FF)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -194,8 +230,8 @@ fun SystemStatusCard(
                 )
 
                 Text(
-                    text = "SISTEMA LISTO",
-                    color = Color(0xFF00C8FF),
+                    text = title,
+                    color = if (isMonitoring) Color(0xFF00E676) else Color(0xFF00C8FF),
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
@@ -210,13 +246,13 @@ fun SystemStatusCard(
                 ) {
 
                     Text(
-                        text = "INACTIVO",
-                        color = Color(0xFF7F8AA8),
+                        text = statusText,
+                        color = statusColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(
                             horizontal = 14.dp,
-                            vertical = 4.dp
+                            vertical = 7.dp
                         )
                     )
                 }
@@ -227,11 +263,22 @@ fun SystemStatusCard(
             )
 
             Text(
-                text = "Todos los sistemas operativos. Inicie el monitoreo para comenzar su turno.",
+                text = description,
                 color = Color(0xFFB6BDD2),
                 fontSize = 16.sp,
                 lineHeight = 22.sp
             )
+
+            if (isMonitoring && turnStartedAtMillis != null) {
+                Spacer(
+                    Modifier.height(14.dp)
+                )
+                Text(
+                    text = "Turno en curso",
+                    color = Color(0xFF7F8AA8),
+                    fontSize = 13.sp
+                )
+            }
 
             Spacer(
                 Modifier.height(20.dp)
@@ -243,7 +290,7 @@ fun SystemStatusCard(
                     .height(60.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF00C8FF),
+                    containerColor = buttonColor,
                     contentColor = Color.Black
                 ),
                 onClick = {
@@ -260,7 +307,7 @@ fun SystemStatusCard(
                 )
 
                 Text(
-                    text = "Iniciar Turno",
+                    text = buttonText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )

@@ -26,15 +26,24 @@ import com.example.visiosafe.camera.CameraPreview
 import com.example.visiosafe.camera.FaceMetrics
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
+import com.example.visiosafe.camera.CalibrationManager
+import com.example.visiosafe.dms.DmsFrameEvaluator
+import com.example.visiosafe.dms.DriverStatus
+import androidx.compose.material.icons.outlined.WarningAmber
+import android.os.SystemClock
+import android.text.format.DateUtils
+import kotlinx.coroutines.delay
 
 @Composable
 fun MonitorScreen(
     isMonitoring: Boolean,
+    turnStartedAtMillis: Long?,
     onStartMonitoring: () -> Unit,
     onEndMonitoring: () -> Unit
 ) {
     if (isMonitoring) {
         ActiveMonitorView(
+            turnStartedAtMillis = turnStartedAtMillis,
             onEndMonitoring = onEndMonitoring
         )
     } else {
@@ -139,13 +148,40 @@ fun InactiveMonitorView(
 
 @Composable
 fun ActiveMonitorView(
+    turnStartedAtMillis: Long?,
     onEndMonitoring: () -> Unit
 ) {
+    val evaluator = remember {
+        DmsFrameEvaluator()
+    }
+    var driverStatus by remember {
+        mutableStateOf(DriverStatus.ATTENTIVE)
+    }
+    var activeAlert by remember {
+        mutableStateOf<DriverStatus?>(null)
+    }
+    var lastDismissedAlertStatus by remember {
+        mutableStateOf<DriverStatus?>(null)
+    }
+    var lastDismissedAlertAt by remember {
+        mutableLongStateOf(0L)
+    }
+    val alertCooldownMs = 8000L
+    val statusColor = driverStatus.color()
     var currentEAR by remember {
         mutableFloatStateOf(0f)
     }
     var currentMAR by remember {
         mutableFloatStateOf(0f)
+    }
+    var elapsedMillis by remember {
+        mutableLongStateOf(0L)
+    }
+    LaunchedEffect(turnStartedAtMillis) {
+        while (turnStartedAtMillis != null) {
+            elapsedMillis = SystemClock.elapsedRealtime() - turnStartedAtMillis
+            delay(60000L)
+        }
     }
     Box(
         modifier = Modifier
@@ -155,8 +191,8 @@ fun ActiveMonitorView(
 
         StatusBadge(
             modifier = Modifier.align(Alignment.TopEnd),
-            text = "ATENTO",
-            color = Color(0xFF00E676)
+            text = driverStatus.label(),
+            color = statusColor
         )
 
         Column(
@@ -171,9 +207,25 @@ fun ActiveMonitorView(
             )
 
             DetectionPanel(
+                accentColor = statusColor,
                 onMetricsChanged = { metrics ->
                     currentEAR = metrics.ear
                     currentMAR = metrics.mar
+                    val result = evaluator.evaluate(
+                        metrics = metrics,
+                        calibration = CalibrationManager.calibration
+                    )
+                    val newStatus = result.status
+                    driverStatus = newStatus
+                    if (newStatus != DriverStatus.ATTENTIVE && activeAlert == null) {
+                        val now = System.currentTimeMillis()
+                        val blockedByCooldown =
+                            lastDismissedAlertStatus == newStatus &&
+                                    now - lastDismissedAlertAt < alertCooldownMs
+                        if (!blockedByCooldown) {
+                            activeAlert = newStatus
+                        }
+                    }
                 }
             )
 
@@ -184,7 +236,6 @@ fun ActiveMonitorView(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-
                 Surface(
                     shape = RoundedCornerShape(30.dp),
                     color = Color(0xFF061B25),
@@ -193,9 +244,8 @@ fun ActiveMonitorView(
                         Color(0xFF00C8FF).copy(alpha = 0.5f)
                     )
                 ) {
-
                     Text(
-                        text = "00:03",
+                        text = DateUtils.formatElapsedTime(elapsedMillis),
                         color = Color(0xFF00C8FF),
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -219,21 +269,37 @@ fun ActiveMonitorView(
                         modifier = Modifier.weight(1f),
                         label = "EAR",
                         value = "%.2f".format(currentEAR),
-                        color = Color(0xFF00E676)
+                        color =
+                            if (driverStatus == DriverStatus.FATIGUE)
+                                Color(0xFFFF3B47)
+                            else
+                                Color(0xFF00E676)
                     )
 
                     LiveMetricChip(
                         modifier = Modifier.weight(1f),
                         label = "MAR",
                         value = "%.2f".format(currentMAR),
-                        color = Color(0xFF00C8FF)
+                        color =
+                            if (driverStatus == DriverStatus.YAWN)
+                                Color(0xFFFFC107)
+                            else
+                                Color(0xFF00C8FF)
                     )
 
                     LiveMetricChip(
                         modifier = Modifier.weight(1f),
                         label = "Pose",
-                        value = "--",
-                        color = Color(0xFF00E676)
+                        value =
+                            if (driverStatus == DriverStatus.OUT_OF_FRAME)
+                                "Fuera"
+                            else
+                                "OK",
+                        color =
+                            if (driverStatus == DriverStatus.OUT_OF_FRAME)
+                                Color(0xFFFF9800)
+                            else
+                                Color(0xFF00E676)
                     )
                 }
 
@@ -272,11 +338,25 @@ fun ActiveMonitorView(
                 }
             }
         }
+        activeAlert?.let { alertStatus ->
+            DriverAlertOverlay(
+                status = alertStatus,
+                color = alertStatus.color(),
+                onDismiss = {
+                    lastDismissedAlertStatus = alertStatus
+                    lastDismissedAlertAt = System.currentTimeMillis()
+                    activeAlert = null
+                    evaluator.reset()
+                    driverStatus = DriverStatus.ATTENTIVE
+                }
+            )
+        }
     }
 }
 
 @Composable
 fun DetectionPanel(
+    accentColor: Color,
     onMetricsChanged: (FaceMetrics) -> Unit
 ) {
     var faceDetected by remember {
@@ -288,8 +368,8 @@ fun DetectionPanel(
     var currentMAR by remember {
         mutableFloatStateOf(0f)
     }
-    val accentColor =
-        if(faceDetected)
+    val faceBadgeColor =
+        if (faceDetected)
             Color(0xFF00E676)
         else
             Color(0xFFFFC107)
@@ -531,4 +611,183 @@ fun FaceFrameOverlay(
             strokeWidth = strokeWidth
         )
     }
+}
+
+@Composable
+fun DriverAlertOverlay(
+    status: DriverStatus,
+    color: Color,
+    onDismiss: () -> Unit
+) {
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Color.Black.copy(alpha = 0.35f)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp)
+                .border(
+                    width = 1.dp,
+                    color = color.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(26.dp)
+                ),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF111827)
+            )
+        ) {
+
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
+                Surface(
+                    modifier = Modifier.size(82.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = color.copy(alpha = 0.16f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = color.copy(alpha = 0.65f)
+                    )
+                ) {
+
+                    Box(
+                        contentAlignment = Alignment.Center
+                    ) {
+
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = color,
+                            modifier = Modifier.size(46.dp)
+                        )
+                    }
+                }
+
+                Spacer(
+                    Modifier.height(20.dp)
+                )
+
+                Text(
+                    text = status.alertTitle(),
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(
+                    Modifier.height(10.dp)
+                )
+
+                Text(
+                    text = status.alertMessage(),
+                    color = Color(0xFFC8CEDF),
+                    fontSize = 16.sp,
+                    lineHeight = 23.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+
+                Spacer(
+                    Modifier.height(24.dp)
+                )
+
+                Button(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = color,
+                        contentColor = Color.Black
+                    ),
+                    onClick = {
+                        onDismiss()
+                    }
+                ) {
+
+                    Text(
+                        text = status.alertAction(),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun DriverStatus.label(): String {
+    return when (this) {
+        DriverStatus.ATTENTIVE -> "ATENTO"
+        DriverStatus.FATIGUE -> "FATIGA"
+        DriverStatus.YAWN -> "BOSTEZO"
+        DriverStatus.OUT_OF_FRAME -> "FUERA DE ENCUADRE"
+        DriverStatus.FACE_MISSING -> "ROSTRO NO DETECTADO"
+    }
+}
+
+private fun DriverStatus.color(): Color {
+    return when (this) {
+        DriverStatus.ATTENTIVE -> Color(0xFF00E676)
+        DriverStatus.FATIGUE -> Color(0xFFFF3B47)
+        DriverStatus.YAWN -> Color(0xFFFFC107)
+        DriverStatus.OUT_OF_FRAME -> Color(0xFFFF9800)
+        DriverStatus.FACE_MISSING -> Color(0xFFFF3B47)
+    }
+}
+
+private fun DriverStatus.alertTitle(): String {
+    return when (this) {
+        DriverStatus.ATTENTIVE -> "Todo en orden"
+        DriverStatus.FATIGUE -> "Fatiga detectada"
+        DriverStatus.YAWN -> "Bostezo detectado"
+        DriverStatus.OUT_OF_FRAME -> "Fuera de encuadre"
+        DriverStatus.FACE_MISSING -> "Rostro no detectado"
+    }
+}
+
+private fun DriverStatus.alertMessage(): String {
+    return when (this) {
+        DriverStatus.ATTENTIVE ->
+            "El conductor se mantiene atento."
+
+        DriverStatus.FATIGUE ->
+            "Se detectaron signos de somnolencia. Mantén los ojos abiertos y considera detenerte si estás cansado."
+
+        DriverStatus.YAWN ->
+            "Se detectó un posible bostezo. Mantente alerta y evalúa tomar un descanso."
+
+        DriverStatus.OUT_OF_FRAME ->
+            "Tu rostro está fuera del rango de detección. Ajusta tu posición frente a la cámara."
+
+        DriverStatus.FACE_MISSING ->
+            "No se detecta tu rostro. Revisa la cámara, iluminación o posición del dispositivo."
+    }
+}
+
+private fun DriverStatus.alertAction(): String {
+    return when (this) {
+        DriverStatus.ATTENTIVE -> "Continuar"
+        DriverStatus.FATIGUE -> "Estoy despierto"
+        DriverStatus.YAWN -> "Estoy atento"
+        DriverStatus.OUT_OF_FRAME -> "Revisar posición"
+        DriverStatus.FACE_MISSING -> "Corregir cámara"
+    }
+}
+
+private fun formatElapsedTime(elapsedMillis: Long): String {
+    val totalMinutes = elapsedMillis / 60000
+
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+
+    return "%02dh %02dm".format(hours, minutes)
 }
