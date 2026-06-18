@@ -14,9 +14,7 @@ import com.google.mediapipe.framework.image.MediaImageBuilder
 class FaceAnalyzer(
     context: Context,
     private val onFaceDetected:(
-        Boolean,
-        Float,
-        Float
+        FaceMetrics
     )->Unit
 ): ImageAnalysis.Analyzer {
 
@@ -52,10 +50,26 @@ class FaceAnalyzer(
                     if(detected){
                         val landmarks= result.faceLandmarks()[0]
                         val nose= landmarks[1]
-                        onFaceDetected(true, nose.x(), nose.y())
+                        onFaceDetected(
+                            FaceMetrics(
+                                detected = true,
+                                centerX = nose.x(),
+                                centerY = nose.y(),
+                                ear = 0f,
+                                mar = 0f
+                            )
+                        )
 
                     }else{
-                        onFaceDetected(false, 0f, 0f)
+                        onFaceDetected(
+                            FaceMetrics(
+                                detected = false,
+                                centerX = 0f,
+                                centerY = 0f,
+                                ear = 0f,
+                                mar = 0f
+                            )
+                        )
                     }
                 }
                 .setErrorListener {

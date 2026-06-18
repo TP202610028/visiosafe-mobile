@@ -16,9 +16,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 fun CameraPreview(
     modifier: Modifier = Modifier,
     onFaceDetected:(
-        Boolean,
-        Float,
-        Float
+        FaceMetrics
     )->Unit
 ){
     val context = LocalContext.current
@@ -69,12 +67,8 @@ fun CameraPreview(
                         ),
                         FaceAnalyzer(
                             context
-                        ){ detected,x,y ->
-                            onFaceDetected(
-                                detected,
-                                x,
-                                y
-                            )
+                        ){ metrics ->
+                            onFaceDetected(metrics)
                         }
                     )
 

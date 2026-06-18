@@ -25,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.visiosafe.camera.CameraPreview
+import com.example.visiosafe.camera.FaceMetrics
 import com.example.visiosafe.ui.components.FaceOvalOverlay
 
 //@Preview
@@ -114,13 +115,15 @@ fun CalibrationScreen(
                 FaceCaptureCard(
                     accentColor=accentColor,
                     faceDetected=faceDetected,
-                    onFaceDetected={
-                            detected,
-                            x,
-                            y ->
-                        faceDetected=detected
-                        noseX=x
-                        noseY=y
+                    onFaceDetected={ metrics ->
+                        faceDetected =
+                            metrics.detected
+
+                        noseX =
+                            metrics.centerX
+
+                        noseY =
+                            metrics.centerY
                     }
                 )
 
@@ -263,9 +266,7 @@ fun FaceCaptureCard(
     accentColor: Color,
     faceDetected:Boolean,
     onFaceDetected:(
-        Boolean,
-        Float,
-        Float
+        FaceMetrics
     )->Unit
 ){
     Box(
