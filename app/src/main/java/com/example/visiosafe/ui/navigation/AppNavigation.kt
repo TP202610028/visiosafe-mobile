@@ -6,6 +6,7 @@ import com.example.visiosafe.ui.screens.onboarding.OnboardingScreen
 import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
 import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
 import com.example.visiosafe.ui.screens.calibration.CalibrationScreen
+import com.example.visiosafe.ui.screens.main.MainScreen
 
 @Composable
 fun AppNavigation(){
@@ -63,13 +64,17 @@ fun AppNavigation(){
         composable("calibration"){
             CalibrationScreen(
                 onCalibrationFinished = {
-                    navController.navigate("dashboard"){
-                        popUpTo("calibration"){
-                            inclusive=true
+                    navController.navigate("main") {
+                        popUpTo("calibration") {
+                            inclusive = true
                         }
                     }
                 }
             )
+        }
+
+        composable("main") {
+            MainScreen()
         }
     }
 }
