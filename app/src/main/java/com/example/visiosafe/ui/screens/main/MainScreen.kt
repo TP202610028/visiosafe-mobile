@@ -18,11 +18,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen() {
-
+    var isMonitoring by remember {
+        mutableStateOf(false)
+    }
     val pagerState = rememberPagerState(
         pageCount = { bottomItems.size }
     )
-
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -85,8 +86,23 @@ fun MainScreen() {
             ) { page ->
 
                 when (page) {
-                    0 -> HomeScreen()
-                    1 -> MonitorScreen()
+                    0 -> HomeScreen(
+                        onStartTurn = {
+                            isMonitoring = true
+                            scope.launch {
+                                pagerState.animateScrollToPage(1)
+                            }
+                        }
+                    )
+                    1 -> MonitorScreen(
+                        isMonitoring = isMonitoring,
+                        onStartMonitoring = {
+                            isMonitoring = true
+                        },
+                        onEndMonitoring = {
+                            isMonitoring = false
+                        }
+                    )
                     2 -> HistoryScreen()
                     3 -> SettingsScreen()
                 }

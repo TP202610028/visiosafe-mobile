@@ -26,8 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun HomeScreen() {
-
+fun HomeScreen(
+    onStartTurn: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -61,7 +62,9 @@ fun HomeScreen() {
             Modifier.height(26.dp)
         )
 
-        SystemStatusCard()
+        SystemStatusCard(
+            onStartTurn = onStartTurn
+        )
 
         Spacer(
             Modifier.height(28.dp)
@@ -155,8 +158,9 @@ fun HomeScreen() {
 }
 
 @Composable
-fun SystemStatusCard() {
-
+fun SystemStatusCard(
+    onStartTurn: () -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -170,7 +174,6 @@ fun SystemStatusCard() {
             containerColor = Color(0xFF061B25)
         )
     ) {
-
         Column(
             modifier = Modifier.padding(22.dp)
         ) {
@@ -244,10 +247,9 @@ fun SystemStatusCard() {
                     contentColor = Color.Black
                 ),
                 onClick = {
-                    // luego navega a Monitor
+                    onStartTurn()
                 }
             ) {
-
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = null
