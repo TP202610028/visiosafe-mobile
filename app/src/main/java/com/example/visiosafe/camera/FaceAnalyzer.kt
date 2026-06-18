@@ -9,6 +9,8 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.example.visiosafe.camera.utils.calculateEAR
+import com.example.visiosafe.camera.utils.calculateMAR
 
 @OptIn(ExperimentalGetImage::class)
 class FaceAnalyzer(
@@ -50,13 +52,56 @@ class FaceAnalyzer(
                     if(detected){
                         val landmarks= result.faceLandmarks()[0]
                         val nose= landmarks[1]
+                        val leftEyePoints =
+                            FaceLandmarkIndices.LEFT_EYE
+                                .map{
+                                    Pair(
+                                        landmarks[it].x(),
+                                        landmarks[it].y()
+                                    )
+                                }
+                        val rightEyePoints =
+                            FaceLandmarkIndices.RIGHT_EYE
+                                .map{
+                                    Pair(
+                                        landmarks[it].x(),
+                                        landmarks[it].y()
+                                    )
+                                }
+                        val mouthPoints =
+                            FaceLandmarkIndices.MOUTH
+                                .map{
+
+                                    Pair(
+                                        landmarks[it].x(),
+                                        landmarks[it].y()
+                                    )
+
+                                }
+                        val leftEAR =
+                            calculateEAR(
+                                leftEyePoints
+                            )
+                        val rightEAR =
+                            calculateEAR(
+                                rightEyePoints
+                            )
+                        val ear =
+                            (
+                                    leftEAR +
+                                            rightEAR
+                                    ) / 2f
+                        val mar =
+                            calculateMAR(
+                                mouthPoints
+                            )
                         onFaceDetected(
                             FaceMetrics(
                                 detected = true,
                                 centerX = nose.x(),
                                 centerY = nose.y(),
-                                ear = 0f,
-                                mar = 0f
+                                ear = ear,
+                                mar = mar
                             )
                         )
 
@@ -79,7 +124,6 @@ class FaceAnalyzer(
                     )
                 }
                 .build()
-
         detector =
             FaceLandmarker.createFromOptions(
                 context,
@@ -91,13 +135,10 @@ class FaceAnalyzer(
     override fun analyze(
         image: ImageProxy
     ){
-
         val mediaImage=image.image
 
         if(mediaImage!=null){
-
             try{
-
                 val mpImage=
                     MediaImageBuilder(
                         mediaImage
@@ -107,20 +148,14 @@ class FaceAnalyzer(
                     mpImage,
                     System.currentTimeMillis()
                 )
-
             }
             catch(e:Exception){
-
                 Log.e(
                     "FaceAnalyzer",
                     e.message ?: "Error"
                 )
-
             }
         }
-
         image.close()
-
     }
-
 }

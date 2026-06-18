@@ -24,9 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.visiosafe.camera.CalibrationManager
 import com.example.visiosafe.camera.CameraPreview
 import com.example.visiosafe.camera.FaceMetrics
+import com.example.visiosafe.camera.UserCalibration
 import com.example.visiosafe.ui.components.FaceOvalOverlay
+import android.util.Log
+import com.example.visiosafe.camera.UserSession
 
 //@Preview
 @Composable
@@ -53,6 +57,22 @@ fun CalibrationScreen(
     }
     var progress by remember {
         mutableFloatStateOf(0f)
+    }
+    var currentEAR by remember {
+        mutableFloatStateOf(0f)
+    }
+    var currentMAR by remember {
+        mutableFloatStateOf(0f)
+    }
+    var earSamples by remember {
+        mutableStateOf(
+            mutableListOf<Float>()
+        )
+    }
+    var marSamples by remember {
+        mutableStateOf(
+            mutableListOf<Float>()
+        )
     }
     Box(
         modifier=Modifier
@@ -116,14 +136,11 @@ fun CalibrationScreen(
                     accentColor=accentColor,
                     faceDetected=faceDetected,
                     onFaceDetected={ metrics ->
-                        faceDetected =
-                            metrics.detected
-
-                        noseX =
-                            metrics.centerX
-
-                        noseY =
-                            metrics.centerY
+                        faceDetected = metrics.detected
+                        noseX = metrics.centerX
+                        noseY = metrics.centerY
+                        currentEAR = metrics.ear
+                        currentMAR = metrics.mar
                     }
                 )
 
@@ -145,10 +162,11 @@ fun CalibrationScreen(
 
                 Text(
                     text=
-                        if(progress < 1f)
-                            "Mantenga el rostro estable..."
-                        else
-                            "Calibración completada",
+                        when{
+                            calibrationCompleted -> "Calibración completada"
+                            faceDetected -> "Mantenga el rostro estable..."
+                            else -> "Posicione su rostro"
+                        },
                     color=Color.White,
                     fontSize=14.sp
                 )
@@ -196,6 +214,9 @@ fun CalibrationScreen(
                     onClick={
                         faceDetected=false
                         calibrationCompleted=false
+                        earSamples.clear()
+                        marSamples.clear()
+                        progress=0f
                     }
                 ){
                     Icon(
@@ -224,13 +245,14 @@ fun CalibrationScreen(
     LaunchedEffect(
         faceDetected,
         noseX,
-        noseY
+        noseY,
+        calibrationCompleted
     ){
-
+        if(calibrationCompleted){
+            return@LaunchedEffect
+        }
         while(true){
-
             val centered =
-
                 noseX in 0.35f..0.65f &&
                         noseY in 0.30f..0.70f
 
@@ -238,19 +260,29 @@ fun CalibrationScreen(
                 faceDetected &&
                 centered
             ){
-
                 progress += 0.02f
-
+                earSamples.add(currentEAR)
+                marSamples.add(currentMAR)
             }
             else{
-
                 progress = 0f
-
             }
 
             if(progress >= 1f){
+                val avgEAR = earSamples.average().toFloat()
+                val avgMAR = marSamples.average().toFloat()
 
-                calibrationCompleted = true
+                CalibrationManager.calibration =
+                    UserCalibration(
+                        earBase = avgEAR,
+                        marBase = avgMAR,
+                        yawBase = 0f,
+                        pitchBase = 0f,
+                        rollBase = 0f
+                    )
+                UserSession.calibrationCompleted =
+                    true
+                calibrationCompleted=true
                 break
             }
 
