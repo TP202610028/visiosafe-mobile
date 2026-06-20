@@ -70,6 +70,7 @@ fun CalibrationScreen(
     var rollSamples by remember { mutableStateOf(mutableListOf<Float>()) }
     var centerXSamples by remember { mutableStateOf(mutableListOf<Float>()) }
     var centerYSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var currentFaceMatrix by remember { mutableStateOf<List<Float>>(emptyList()) }
     Box(
         modifier=Modifier
             .fillMaxSize()
@@ -141,6 +142,7 @@ fun CalibrationScreen(
                         currentYaw = metrics.yaw
                         currentPitch = metrics.pitch
                         currentRoll = metrics.roll
+                        currentFaceMatrix = metrics.faceMatrix
                     }
                 )
 
@@ -263,7 +265,8 @@ fun CalibrationScreen(
                 faceDetected &&
                         noseX in 0.08f..0.92f &&
                         noseY in 0.08f..0.92f &&
-                        currentEAR > 0f
+                        currentEAR > 0f &&
+                        currentFaceMatrix.size >= 16
 
             if(
                 faceUsable
@@ -297,7 +300,8 @@ fun CalibrationScreen(
                     pitchBase = avgPitch,
                     rollBase = avgRoll,
                     centerXBase = avgCenterX,
-                    centerYBase = avgCenterY
+                    centerYBase = avgCenterY,
+                    faceMatrixBase = currentFaceMatrix
                 )
                 Log.d(
                     "Calibration",

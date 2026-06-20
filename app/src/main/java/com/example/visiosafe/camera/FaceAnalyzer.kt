@@ -12,6 +12,8 @@ import com.google.mediapipe.framework.image.MediaImageBuilder
 import com.example.visiosafe.camera.utils.calculateEAR
 import com.example.visiosafe.camera.utils.calculateMAR
 import com.example.visiosafe.camera.utils.calculateHeadPose
+import android.os.SystemClock
+import com.example.visiosafe.camera.utils.extractRotationFromFaceMatrix
 
 @OptIn(ExperimentalGetImage::class)
 class FaceAnalyzer(
@@ -20,7 +22,7 @@ class FaceAnalyzer(
         FaceMetrics
     )->Unit
 ): ImageAnalysis.Analyzer {
-
+    private var lastMatrixLogAt = 0L
     private val detector: FaceLandmarker
 
     init {
@@ -39,11 +41,11 @@ class FaceAnalyzer(
                 .setRunningMode(
                     RunningMode.LIVE_STREAM
                 )
+                .setOutputFacialTransformationMatrixes(true)
                 .setMinFaceDetectionConfidence(0.4f)
                 .setMinFacePresenceConfidence(0.4f)
                 .setMinTrackingConfidence(0.4f)
                 .setResultListener { result, _ ->
-
                     Log.d(
                         "FaceAnalyzer",
                         "Caras: ${result.faceLandmarks().size}"
@@ -55,6 +57,14 @@ class FaceAnalyzer(
 
                     if(detected){
                         val landmarks= result.faceLandmarks()[0]
+                        val faceMatrix = result
+                            .facialTransformationMatrixes()
+                            .orElse(emptyList())
+                            .firstOrNull()
+                        val faceMatrixValues = faceMatrix?.toList() ?: emptyList()
+                        val matrixRotation = faceMatrix?.let {
+                            extractRotationFromFaceMatrix(it)
+                        }
                         val nose= landmarks[1]
                         val leftEyePoints = FaceLandmarkIndices.LEFT_EYE.map {
                             Pair(landmarks[it].x(), landmarks[it].y())
@@ -95,6 +105,22 @@ class FaceAnalyzer(
                                 landmarks[FaceLandmarkIndices.CHIN].y()
                             )
                         )
+                        val now = SystemClock.elapsedRealtime()
+
+                        if (
+                            matrixRotation != null &&
+                            now - lastMatrixLogAt >= 500L
+                        ) {
+                            Log.d(
+                                "MatrixPose",
+                                """
+                                    X: ${"%.1f".format(matrixRotation.rotationX)}
+                                    Y: ${"%.1f".format(matrixRotation.rotationY)}
+                                    Z: ${"%.1f".format(matrixRotation.rotationZ)}
+                                    """.trimIndent()
+                            )
+                            lastMatrixLogAt = now
+                        }
                         onFaceDetected(
                             FaceMetrics(
                                 detected = true,
@@ -104,7 +130,8 @@ class FaceAnalyzer(
                                 mar = mar,
                                 yaw = headPose.yaw,
                                 pitch = headPose.pitch,
-                                roll = headPose.roll
+                                roll = headPose.roll,
+                                faceMatrix = faceMatrixValues
                             )
                         )
 
@@ -118,7 +145,8 @@ class FaceAnalyzer(
                                 mar = 0f,
                                 yaw = 0f,
                                 pitch = 0f,
-                                roll = 0f
+                                roll = 0f,
+                                faceMatrix = emptyList()
                             )
                         )
                     }

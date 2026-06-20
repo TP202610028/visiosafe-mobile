@@ -33,6 +33,9 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import android.os.SystemClock
 import android.text.format.DateUtils
 import kotlinx.coroutines.delay
+import com.example.visiosafe.dms.PoseDelta
+import com.example.visiosafe.dms.calculatePoseDelta
+import com.example.visiosafe.camera.utils.calculateHeadDeviationDegrees
 
 @Composable
 fun MonitorScreen(
@@ -174,10 +177,19 @@ fun ActiveMonitorView(
     var currentMAR by remember {
         mutableFloatStateOf(0f)
     }
+    var poseDelta by remember {
+        mutableStateOf(
+            PoseDelta(
+                yaw = 0f,
+                pitch = 0f,
+                roll = 0f
+            )
+        )
+    }
     var elapsedMillis by remember {
         mutableLongStateOf(0L)
     }
-    var currentRoll by remember {
+    var headDeviationDegrees by remember {
         mutableFloatStateOf(0f)
     }
     LaunchedEffect(turnStartedAtMillis) {
@@ -214,7 +226,14 @@ fun ActiveMonitorView(
                 onMetricsChanged = { metrics ->
                     currentEAR = metrics.ear
                     currentMAR = metrics.mar
-                    currentRoll = metrics.roll
+                    headDeviationDegrees = calculateHeadDeviationDegrees(
+                        currentMatrix = metrics.faceMatrix,
+                        baseMatrix = CalibrationManager.calibration?.faceMatrixBase ?: emptyList()
+                    )
+                    poseDelta = calculatePoseDelta(
+                        metrics = metrics,
+                        calibration = CalibrationManager.calibration
+                    )
                     val result = evaluator.evaluate(
                         metrics = metrics,
                         calibration = CalibrationManager.calibration
@@ -294,14 +313,27 @@ fun ActiveMonitorView(
                     LiveMetricChip(
                         modifier = Modifier.weight(1f),
                         label = "Pose",
-                        value = "${"%.0f".format(currentRoll)}°",
+                        value = "${"%.0f".format(headDeviationDegrees)}°",
                         color =
-                            if (driverStatus == DriverStatus.OUT_OF_FRAME)
+                            if (driverStatus == DriverStatus.DISTRACTION) {
                                 Color(0xFFFF9800)
-                            else
+                            } else {
                                 Color(0xFF00E676)
+                            }
                     )
                 }
+
+                Spacer(
+                    Modifier.height(8.dp)
+                )
+
+                Text(
+                    text = "ΔYaw: ${"%.2f".format(poseDelta.yaw)}  ·  " +
+                            "ΔPitch: ${"%.2f".format(poseDelta.pitch)}  ·  " +
+                            "ΔRoll: ${"%.0f".format(poseDelta.roll)}°",
+                    color = Color(0xFF7F8AA8),
+                    fontSize = 12.sp
+                )
 
                 Spacer(
                     Modifier.height(10.dp)
@@ -550,10 +582,10 @@ fun FaceFrameOverlay(
         val cornerLength = 55f
         val strokeWidth = 7f
 
-        val left = size.width * 0.20f
-        val right = size.width * 0.80f
-        val top = size.height * 0.22f
-        val bottom = size.height * 0.78f
+        val left = size.width * 0.08f
+        val right = size.width * 0.92f
+        val top = size.height * 0.10f
+        val bottom = size.height * 0.90f
 
         drawLine(
             color = color,
@@ -730,6 +762,7 @@ private fun DriverStatus.label(): String {
         DriverStatus.FATIGUE -> "FATIGA"
         DriverStatus.YAWN -> "BOSTEZO"
         DriverStatus.OUT_OF_FRAME -> "FUERA DE ENCUADRE"
+        DriverStatus.DISTRACTION -> "DISTRACCIÓN"
         DriverStatus.FACE_MISSING -> "ROSTRO NO DETECTADO"
     }
 }
@@ -740,6 +773,7 @@ private fun DriverStatus.color(): Color {
         DriverStatus.FATIGUE -> Color(0xFFFF3B47)
         DriverStatus.YAWN -> Color(0xFFFFC107)
         DriverStatus.OUT_OF_FRAME -> Color(0xFFFF9800)
+        DriverStatus.DISTRACTION -> Color(0xFFFF9800)
         DriverStatus.FACE_MISSING -> Color(0xFFFF3B47)
     }
 }
@@ -750,6 +784,7 @@ private fun DriverStatus.alertTitle(): String {
         DriverStatus.FATIGUE -> "Fatiga detectada"
         DriverStatus.YAWN -> "Bostezo detectado"
         DriverStatus.OUT_OF_FRAME -> "Fuera de encuadre"
+        DriverStatus.DISTRACTION -> "Distracción detectada"
         DriverStatus.FACE_MISSING -> "Rostro no detectado"
     }
 }
@@ -768,6 +803,9 @@ private fun DriverStatus.alertMessage(): String {
         DriverStatus.OUT_OF_FRAME ->
             "Tu rostro está fuera del rango de detección. Ajusta tu posición frente a la cámara."
 
+        DriverStatus.DISTRACTION ->
+            "Tu cabeza se mantiene alejada de la postura normal de conducción. Vuelve tu atención a la vía."
+
         DriverStatus.FACE_MISSING ->
             "No se detecta tu rostro. Revisa la cámara, iluminación o posición del dispositivo."
     }
@@ -779,6 +817,7 @@ private fun DriverStatus.alertAction(): String {
         DriverStatus.FATIGUE -> "Estoy despierto"
         DriverStatus.YAWN -> "Estoy atento"
         DriverStatus.OUT_OF_FRAME -> "Revisar posición"
+        DriverStatus.DISTRACTION -> "Estoy atento"
         DriverStatus.FACE_MISSING -> "Corregir cámara"
     }
 }

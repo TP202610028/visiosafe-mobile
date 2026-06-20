@@ -7,5 +7,6 @@ data class UserCalibration(
     val pitchBase: Float,
     val rollBase: Float,
     val centerXBase: Float = 0.5f,
-    val centerYBase: Float = 0.5f
+    val centerYBase: Float = 0.5f,
+    val faceMatrixBase: List<Float> = emptyList()
 )

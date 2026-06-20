@@ -8,5 +8,6 @@ data class FaceMetrics(
     val mar: Float,
     val yaw: Float = 0f,
     val pitch: Float = 0f,
-    val roll: Float = 0f
+    val roll: Float = 0f,
+    val faceMatrix: List<Float> = emptyList()
 )
