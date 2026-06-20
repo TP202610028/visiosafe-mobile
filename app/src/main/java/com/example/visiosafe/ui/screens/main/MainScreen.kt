@@ -16,9 +16,30 @@ import com.example.visiosafe.ui.screens.dashboard.HistoryScreen
 import com.example.visiosafe.ui.screens.dashboard.SettingsScreen
 import kotlinx.coroutines.launch
 import android.os.SystemClock
+import com.example.visiosafe.dms.DriverStatus
+import com.example.visiosafe.dms.session.DrivingSession
+import com.example.visiosafe.dms.session.SessionManager
+import com.example.visiosafe.dms.session.SessionMetrics
+import com.example.visiosafe.dms.session.SessionMetricsCalculator
+import com.example.visiosafe.ui.screens.summary.TurnSummaryScreen
 
 @Composable
 fun MainScreen() {
+    val sessionManager = remember {
+        SessionManager()
+    }
+    var currentSession by remember {
+        mutableStateOf<DrivingSession?>(null)
+    }
+    var lastCompletedSession by remember {
+        mutableStateOf<DrivingSession?>(null)
+    }
+    var lastSessionMetrics by remember {
+        mutableStateOf<SessionMetrics?>(null)
+    }
+    var showTurnSummary by remember {
+        mutableStateOf(false)
+    }
     var isMonitoring by remember {
         mutableStateOf(false)
     }
@@ -36,103 +57,152 @@ fun MainScreen() {
     fun startTurn() {
         isMonitoring = true
         turnStartedAtMillis = SystemClock.elapsedRealtime()
+        sessionManager.startSession()
+        currentSession = sessionManager.snapshot()
     }
     fun endTurn() {
+        lastCompletedSession = sessionManager.endSession()
+        lastSessionMetrics =
+            lastCompletedSession?.let { session ->
+                SessionMetricsCalculator.calculate(session)
+            }
+        currentSession = null
         isMonitoring = false
         turnStartedAtMillis = null
         startVerificationRequested = false
+        showTurnSummary = lastSessionMetrics != null
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF050B18)
-            ) {
-                bottomItems.forEachIndexed { index, item ->
+    if (showTurnSummary && lastSessionMetrics != null && lastCompletedSession != null) {
+        TurnSummaryScreen(
+            session = lastCompletedSession!!,
+            metrics = lastSessionMetrics!!,
+            onViewHistory = {
+                showTurnSummary = false
 
-                    val selected =
-                        pagerState.currentPage == index
+                scope.launch {
+                    pagerState.animateScrollToPage(2)
+                }
+            },
+            onGoHome = {
+                showTurnSummary = false
 
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            scope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                item.icon,
-                                contentDescription = item.title
-                            )
-                        },
-                        label = {
-                            Text(item.title)
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00C8FF),
-                            selectedTextColor = Color(0xFF00C8FF),
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = Color.Transparent
-                        )
-                    )
+                scope.launch {
+                    pagerState.animateScrollToPage(0)
                 }
             }
-        }
-    ) { innerPadding ->
+        )
+    } else {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = Color(0xFF050B18)
+                ) {
+                    bottomItems.forEachIndexed { index, item ->
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF010B1F),
-                            Color.Black
+                        val selected =
+                            pagerState.currentPage == index
+
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                scope.launch {
+                                    pagerState.animateScrollToPage(index)
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    item.icon,
+                                    contentDescription = item.title
+                                )
+                            },
+                            label = {
+                                Text(item.title)
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color(0xFF00C8FF),
+                                selectedTextColor = Color(0xFF00C8FF),
+                                unselectedIconColor = Color.Gray,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = Color.Transparent
+                            )
+                        )
+                    }
+                }
+            }
+        )
+        { innerPadding ->
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFF010B1F),
+                                Color.Black
+                            )
                         )
                     )
-                )
-                .padding(innerPadding)
-        ) {
+                    .padding(innerPadding)
+            ) {
 
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
 
-                when (page) {
-                    0 -> HomeScreen(
-                        isMonitoring = isMonitoring,
-                        turnStartedAtMillis = turnStartedAtMillis,
-                        onStartTurn = {
-                            if (!isMonitoring) {
-                                startVerificationRequested = true
+                    when (page) {
+                        0 -> HomeScreen(
+                            isMonitoring = isMonitoring,
+                            turnStartedAtMillis = turnStartedAtMillis,
+                            onStartTurn = {
+                                if (!isMonitoring) {
+                                    startVerificationRequested = true
+                                }
+                                scope.launch {
+                                    pagerState.animateScrollToPage(1)
+                                }
                             }
-                            scope.launch {
-                                pagerState.animateScrollToPage(1)
+                        )
+                        1 -> MonitorScreen(
+                            isMonitoring = isMonitoring,
+                            turnStartedAtMillis = turnStartedAtMillis,
+                            startVerificationRequest = startVerificationRequested,
+                            onVerificationRequestHandled = {
+                                startVerificationRequested = false
+                            },
+                            onDriverStatusChanged = { status ->
+
+                                val sessionChanged =
+                                    sessionManager.updateDriverStatus(status)
+
+                                if (sessionChanged) {
+                                    currentSession = sessionManager.snapshot()
+                                }
+                            },
+                            onAlertAcknowledged = { status ->
+
+                                val sessionChanged =
+                                    sessionManager.acknowledgeActiveEvent(status)
+
+                                if (sessionChanged) {
+                                    currentSession = sessionManager.snapshot()
+                                }
+                            },
+                            onStartMonitoring = {
+                                startTurn()
+                            },
+                            onEndMonitoring = {
+                                endTurn()
                             }
-                        }
-                    )
-                    1 -> MonitorScreen(
-                        isMonitoring = isMonitoring,
-                        turnStartedAtMillis = turnStartedAtMillis,
-                        startVerificationRequest = startVerificationRequested,
-                        onVerificationRequestHandled = {
-                            startVerificationRequested = false
-                        },
-                        onStartMonitoring = {
-                            startTurn()
-                        },
-                        onEndMonitoring = {
-                            endTurn()
-                        }
-                    )
-                    2 -> HistoryScreen()
-                    3 -> SettingsScreen()
+                        )
+                        2 -> HistoryScreen()
+                        3 -> SettingsScreen()
+                    }
+
                 }
-
             }
         }
     }

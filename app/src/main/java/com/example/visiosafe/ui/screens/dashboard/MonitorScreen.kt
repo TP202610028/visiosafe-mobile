@@ -50,6 +50,8 @@ fun MonitorScreen(
     turnStartedAtMillis: Long?,
     startVerificationRequest: Boolean,
     onVerificationRequestHandled: () -> Unit,
+    onDriverStatusChanged: (DriverStatus) -> Unit,
+    onAlertAcknowledged: (DriverStatus) -> Unit,
     onStartMonitoring: () -> Unit,
     onEndMonitoring: () -> Unit
 ) {
@@ -71,6 +73,8 @@ fun MonitorScreen(
         isMonitoring -> {
             ActiveMonitorView(
                 turnStartedAtMillis = turnStartedAtMillis,
+                onDriverStatusChanged = onDriverStatusChanged,
+                onAlertAcknowledged = onAlertAcknowledged,
                 onEndMonitoring = onEndMonitoring
             )
         }
@@ -193,6 +197,8 @@ fun InactiveMonitorView(
 @Composable
 fun ActiveMonitorView(
     turnStartedAtMillis: Long?,
+    onDriverStatusChanged: (DriverStatus) -> Unit,
+    onAlertAcknowledged: (DriverStatus) -> Unit,
     onEndMonitoring: () -> Unit
 ) {
     val evaluator = remember {
@@ -242,16 +248,22 @@ fun ActiveMonitorView(
             )
         )
     }
-    var elapsedMillis by remember {
-        mutableLongStateOf(0L)
-    }
     var headDeviationDegrees by remember {
         mutableFloatStateOf(0f)
     }
+    var elapsedSeconds by remember(turnStartedAtMillis) {
+        mutableLongStateOf(0L)
+    }
+
     LaunchedEffect(turnStartedAtMillis) {
-        while (turnStartedAtMillis != null) {
-            elapsedMillis = SystemClock.elapsedRealtime() - turnStartedAtMillis
-            delay(60000L)
+        val startedAt = turnStartedAtMillis ?: return@LaunchedEffect
+
+        while (true) {
+            elapsedSeconds = (
+                    (SystemClock.elapsedRealtime() - startedAt) / 1_000L
+                    ).coerceAtLeast(0L)
+
+            delay(1_000L)
         }
     }
     Box(
@@ -296,6 +308,7 @@ fun ActiveMonitorView(
                     )
                     val newStatus = result.status
                     driverStatus = newStatus
+                    onDriverStatusChanged(newStatus)
                     if (newStatus != DriverStatus.ATTENTIVE) {
 
                         val now = System.currentTimeMillis()
@@ -335,7 +348,7 @@ fun ActiveMonitorView(
                     )
                 ) {
                     Text(
-                        text = DateUtils.formatElapsedTime(elapsedMillis),
+                        text = formatMonitorDuration(elapsedSeconds),
                         color = Color(0xFF00C8FF),
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -444,6 +457,7 @@ fun ActiveMonitorView(
                 onDismiss = {
                     lastDismissedAlertStatus = alertStatus
                     lastDismissedAlertAt = System.currentTimeMillis()
+                    onAlertAcknowledged(alertStatus)
                     feedbackManager.cancel()
                     activeAlert = null
                 }
@@ -1083,6 +1097,17 @@ private fun formatElapsedTime(elapsedMillis: Long): String {
 
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
+
+    return "%02dh %02dm".format(hours, minutes)
+}
+
+private fun formatMonitorDuration(
+    totalSeconds: Long
+): String {
+    val safeSeconds = totalSeconds.coerceAtLeast(0L)
+
+    val hours = safeSeconds / 3_600L
+    val minutes = (safeSeconds % 3_600L) / 60L
 
     return "%02dh %02dm".format(hours, minutes)
 }
