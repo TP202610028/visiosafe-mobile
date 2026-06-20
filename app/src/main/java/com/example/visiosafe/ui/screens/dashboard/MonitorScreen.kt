@@ -39,6 +39,10 @@ import com.example.visiosafe.camera.utils.calculateHeadDeviationDegrees
 import com.example.visiosafe.dms.MountValidationEvaluator
 import com.example.visiosafe.dms.MountValidationResult
 import com.example.visiosafe.dms.MountValidationStatus
+import com.example.visiosafe.dms.isMoreSevereThan
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import com.example.visiosafe.dms.DriverAlertFeedbackManager
 
 @Composable
 fun MonitorScreen(
@@ -194,11 +198,26 @@ fun ActiveMonitorView(
     val evaluator = remember {
         DmsFrameEvaluator()
     }
+    val context = LocalContext.current
+    val feedbackManager = remember(context) {
+        DriverAlertFeedbackManager(context)
+    }
+
+    DisposableEffect(feedbackManager) {
+        onDispose {
+            feedbackManager.release()
+        }
+    }
     var driverStatus by remember {
         mutableStateOf(DriverStatus.ATTENTIVE)
     }
     var activeAlert by remember {
         mutableStateOf<DriverStatus?>(null)
+    }
+    LaunchedEffect(activeAlert) {
+        activeAlert?.let { status ->
+            feedbackManager.trigger(status)
+        }
     }
     var lastDismissedAlertStatus by remember {
         mutableStateOf<DriverStatus?>(null)
@@ -277,12 +296,23 @@ fun ActiveMonitorView(
                     )
                     val newStatus = result.status
                     driverStatus = newStatus
-                    if (newStatus != DriverStatus.ATTENTIVE && activeAlert == null) {
+                    if (newStatus != DriverStatus.ATTENTIVE) {
+
                         val now = System.currentTimeMillis()
+
                         val blockedByCooldown =
                             lastDismissedAlertStatus == newStatus &&
                                     now - lastDismissedAlertAt < alertCooldownMs
-                        if (!blockedByCooldown) {
+
+                        val canShowNewAlert =
+                            activeAlert == null && !blockedByCooldown
+
+                        val shouldEscalateCurrentAlert =
+                            activeAlert?.let { currentAlert ->
+                                newStatus.isMoreSevereThan(currentAlert)
+                            } ?: false
+
+                        if (canShowNewAlert || shouldEscalateCurrentAlert) {
                             activeAlert = newStatus
                         }
                     }
@@ -414,9 +444,8 @@ fun ActiveMonitorView(
                 onDismiss = {
                     lastDismissedAlertStatus = alertStatus
                     lastDismissedAlertAt = System.currentTimeMillis()
+                    feedbackManager.cancel()
                     activeAlert = null
-                    evaluator.reset()
-                    driverStatus = DriverStatus.ATTENTIVE
                 }
             )
         }
@@ -984,6 +1013,7 @@ private fun DriverStatus.label(): String {
         DriverStatus.OUT_OF_FRAME -> "FUERA DE ENCUADRE"
         DriverStatus.DISTRACTION -> "DISTRACCIÓN"
         DriverStatus.FACE_MISSING -> "ROSTRO NO DETECTADO"
+        DriverStatus.MICROSLEEP -> "SOMNOLENCIA CRÍTICA"
     }
 }
 
@@ -995,6 +1025,7 @@ private fun DriverStatus.color(): Color {
         DriverStatus.OUT_OF_FRAME -> Color(0xFFFF9800)
         DriverStatus.DISTRACTION -> Color(0xFFFF9800)
         DriverStatus.FACE_MISSING -> Color(0xFFFF3B47)
+        DriverStatus.MICROSLEEP -> Color(0xFFFF1744)
     }
 }
 
@@ -1006,6 +1037,7 @@ private fun DriverStatus.alertTitle(): String {
         DriverStatus.OUT_OF_FRAME -> "Fuera de encuadre"
         DriverStatus.DISTRACTION -> "Distracción detectada"
         DriverStatus.FACE_MISSING -> "Rostro no detectado"
+        DriverStatus.MICROSLEEP -> "Posible microsueño"
     }
 }
 
@@ -1028,6 +1060,9 @@ private fun DriverStatus.alertMessage(): String {
 
         DriverStatus.FACE_MISSING ->
             "No se detecta tu rostro. Revisa la cámara, iluminación o posición del dispositivo."
+
+        DriverStatus.MICROSLEEP ->
+            "Se detectó un cierre ocular prolongado. Mantenga el control del vehículo y deténgase únicamente cuando sea seguro hacerlo."
     }
 }
 
@@ -1039,6 +1074,7 @@ private fun DriverStatus.alertAction(): String {
         DriverStatus.OUT_OF_FRAME -> "Revisar posición"
         DriverStatus.DISTRACTION -> "Estoy atento"
         DriverStatus.FACE_MISSING -> "Corregir cámara"
+        DriverStatus.MICROSLEEP -> "Reconocer alerta"
     }
 }
 

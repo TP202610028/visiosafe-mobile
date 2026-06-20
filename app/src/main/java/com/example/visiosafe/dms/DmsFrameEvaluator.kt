@@ -10,6 +10,8 @@ import kotlin.math.max
 data class DmsEvaluationResult(
     val status: DriverStatus,
     val eyeClosed: Boolean,
+    val microsleep: Boolean,
+    val eyeClosedDurationMs: Long,
     val mouthOpen: Boolean,
     val faceMissing: Boolean,
     val headDeviation: Boolean,
@@ -18,6 +20,7 @@ data class DmsEvaluationResult(
 
 class DmsFrameEvaluator(
     private val fatigueDurationMs: Long = 1_200L,
+    private val microsleepDurationMs: Long = 2_500L,
     private val yawnDurationMs: Long = 1_000L,
     private val faceMissingDurationMs: Long = 2_500L,
     private val outOfFrameDurationMs: Long = 2_000L,
@@ -42,6 +45,12 @@ class DmsFrameEvaluator(
     private var mouthOpenLatched = false
     private var outOfFrameLatched = false
     private var headDeviationLatched = false
+
+    init {
+        require(microsleepDurationMs > fatigueDurationMs) {
+            "El límite de microsueño debe ser mayor que el límite de fatiga."
+        }
+    }
 
     fun evaluate(
         metrics: FaceMetrics,
@@ -154,6 +163,9 @@ class DmsFrameEvaluator(
         val eyeClosedDuration =
             eyeClosedTracker.update(eyeClosedLatched, now)
 
+        val microsleep =
+            eyeClosedDuration >= microsleepDurationMs
+
         val mouthOpenDuration =
             mouthOpenTracker.update(mouthOpenLatched, now)
 
@@ -177,6 +189,7 @@ class DmsFrameEvaluator(
 
         val status =
             when {
+                microsleep -> DriverStatus.MICROSLEEP
                 eyeClosed -> DriverStatus.FATIGUE
                 mouthOpen -> DriverStatus.YAWN
                 outOfFrame -> DriverStatus.OUT_OF_FRAME
@@ -187,6 +200,8 @@ class DmsFrameEvaluator(
         return DmsEvaluationResult(
             status = status,
             eyeClosed = eyeClosed,
+            microsleep = microsleep,
+            eyeClosedDurationMs = eyeClosedDuration,
             mouthOpen = mouthOpen,
             faceMissing = false,
             headDeviation = headDeviation,
@@ -218,6 +233,8 @@ class DmsFrameEvaluator(
                     DriverStatus.ATTENTIVE
                 },
             eyeClosed = false,
+            microsleep = false,
+            eyeClosedDurationMs = 0L,
             mouthOpen = false,
             faceMissing = faceMissing,
             headDeviation = false,
