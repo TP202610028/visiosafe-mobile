@@ -22,6 +22,9 @@ fun MainScreen() {
     var isMonitoring by remember {
         mutableStateOf(false)
     }
+    var startVerificationRequested by remember {
+        mutableStateOf(false)
+    }
     var turnStartedAtMillis by remember {
         mutableStateOf<Long?>(null)
     }
@@ -37,6 +40,7 @@ fun MainScreen() {
     fun endTurn() {
         isMonitoring = false
         turnStartedAtMillis = null
+        startVerificationRequested = false
     }
 
     Scaffold(
@@ -104,7 +108,7 @@ fun MainScreen() {
                         turnStartedAtMillis = turnStartedAtMillis,
                         onStartTurn = {
                             if (!isMonitoring) {
-                                startTurn()
+                                startVerificationRequested = true
                             }
                             scope.launch {
                                 pagerState.animateScrollToPage(1)
@@ -114,6 +118,10 @@ fun MainScreen() {
                     1 -> MonitorScreen(
                         isMonitoring = isMonitoring,
                         turnStartedAtMillis = turnStartedAtMillis,
+                        startVerificationRequest = startVerificationRequested,
+                        onVerificationRequestHandled = {
+                            startVerificationRequested = false
+                        },
                         onStartMonitoring = {
                             startTurn()
                         },

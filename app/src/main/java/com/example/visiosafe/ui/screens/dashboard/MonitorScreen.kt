@@ -36,23 +36,60 @@ import kotlinx.coroutines.delay
 import com.example.visiosafe.dms.PoseDelta
 import com.example.visiosafe.dms.calculatePoseDelta
 import com.example.visiosafe.camera.utils.calculateHeadDeviationDegrees
+import com.example.visiosafe.dms.MountValidationEvaluator
+import com.example.visiosafe.dms.MountValidationResult
+import com.example.visiosafe.dms.MountValidationStatus
 
 @Composable
 fun MonitorScreen(
     isMonitoring: Boolean,
     turnStartedAtMillis: Long?,
+    startVerificationRequest: Boolean,
+    onVerificationRequestHandled: () -> Unit,
     onStartMonitoring: () -> Unit,
     onEndMonitoring: () -> Unit
 ) {
-    if (isMonitoring) {
-        ActiveMonitorView(
-            turnStartedAtMillis = turnStartedAtMillis,
-            onEndMonitoring = onEndMonitoring
-        )
-    } else {
-        InactiveMonitorView(
-            onStartMonitoring = onStartMonitoring
-        )
+    var isCheckingMount by remember {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(
+        startVerificationRequest,
+        isMonitoring
+    ) {
+        if (startVerificationRequest && !isMonitoring) {
+            isCheckingMount = true
+            onVerificationRequestHandled()
+        }
+    }
+
+    when {
+        isMonitoring -> {
+            ActiveMonitorView(
+                turnStartedAtMillis = turnStartedAtMillis,
+                onEndMonitoring = onEndMonitoring
+            )
+        }
+
+        isCheckingMount -> {
+            MountVerificationView(
+                onVerified = {
+                    isCheckingMount = false
+                    onStartMonitoring()
+                },
+                onCancel = {
+                    isCheckingMount = false
+                }
+            )
+        }
+
+        else -> {
+            InactiveMonitorView(
+                onStartMonitoring = {
+                    isCheckingMount = true
+                }
+            )
+        }
     }
 }
 
@@ -752,6 +789,189 @@ fun DriverAlertOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun MountVerificationView(
+    onVerified: () -> Unit,
+    onCancel: () -> Unit
+) {
+
+    val evaluator = remember {
+        MountValidationEvaluator()
+    }
+
+    var validationResult by remember {
+        mutableStateOf(
+            MountValidationResult(
+                status = MountValidationStatus.CHECKING,
+                progress = 0f,
+                message = "Buscando rostro..."
+            )
+        )
+    }
+
+    var verificationFinished by remember {
+        mutableStateOf(false)
+    }
+
+    val accentColor =
+        when (validationResult.status) {
+            MountValidationStatus.VALIDATED ->
+                Color(0xFF00E676)
+
+            MountValidationStatus.CHECKING ->
+                Color(0xFF00C8FF)
+
+            else ->
+                Color(0xFFFFC107)
+        }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        Text(
+            text = "VERIFICACIÓN DEL MONTAJE",
+            color = Color(0xFF00C8FF),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(
+            Modifier.height(10.dp)
+        )
+
+        Text(
+            text = "Verificando posición del dispositivo",
+            color = Color.White,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(
+            Modifier.height(8.dp)
+        )
+
+        Text(
+            text = "Mantenga la postura normal de conducción.",
+            color = Color.Gray,
+            fontSize = 14.sp
+        )
+
+        Spacer(
+            Modifier.height(24.dp)
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(390.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF0D142B))
+                .border(
+                    width = 1.dp,
+                    color = accentColor.copy(alpha = 0.50f),
+                    shape = RoundedCornerShape(28.dp)
+                )
+        ) {
+
+            CameraPreview(
+                modifier = Modifier.fillMaxSize(),
+                onFaceDetected = { metrics ->
+
+                    if (!verificationFinished) {
+
+                        val result = evaluator.evaluate(
+                            metrics = metrics,
+                            calibration = CalibrationManager.calibration
+                        )
+
+                        validationResult = result
+
+                        if (result.isValid) {
+                            verificationFinished = true
+                            onVerified()
+                        }
+                    }
+                }
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.18f))
+            )
+
+            FaceFrameOverlay(
+                color = accentColor
+            )
+
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(18.dp),
+                color = Color.Black.copy(alpha = 0.50f),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = accentColor
+                )
+            ) {
+
+                Text(
+                    text = validationResult.message,
+                    color = accentColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = 10.dp
+                    )
+                )
+            }
+        }
+
+        Spacer(
+            Modifier.height(18.dp)
+        )
+
+        LinearProgressIndicator(
+            progress = { validationResult.progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp),
+            color = accentColor
+        )
+
+        Spacer(
+            Modifier.height(16.dp)
+        )
+
+        OutlinedButton(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = Color(0xFF7F8AA8)
+            ),
+            onClick = {
+                evaluator.reset()
+                onCancel()
+            }
+        ) {
+            Text(
+                text = "Cancelar",
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

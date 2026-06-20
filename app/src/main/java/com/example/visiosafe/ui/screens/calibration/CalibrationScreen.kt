@@ -9,19 +9,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.visiosafe.camera.CalibrationManager
@@ -32,6 +28,9 @@ import android.util.Log
 import com.example.visiosafe.camera.UserSession
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import com.example.visiosafe.dms.CalibrationQualityEvaluator
+import com.example.visiosafe.camera.utils.medianValue
+import com.example.visiosafe.camera.utils.selectRepresentativeFaceMatrix
 
 @Composable
 fun CalibrationScreen(
@@ -49,28 +48,28 @@ fun CalibrationScreen(
             Color(0xFF00E676)
         else
             Color(0xFFFFC107)
-    var noseX by remember {
-        mutableFloatStateOf(0f)
-    }
-    var noseY by remember {
-        mutableFloatStateOf(0f)
-    }
     var progress by remember {
         mutableFloatStateOf(0f)
     }
-    var currentEAR by remember { mutableFloatStateOf(0f) }
-    var currentMAR by remember { mutableFloatStateOf(0f) }
-    var currentYaw by remember { mutableFloatStateOf(0f) }
-    var currentPitch by remember { mutableFloatStateOf(0f) }
-    var currentRoll by remember { mutableFloatStateOf(0f) }
-    var earSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var marSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var yawSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var pitchSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var rollSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var centerXSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var centerYSamples by remember { mutableStateOf(mutableListOf<Float>()) }
-    var currentFaceMatrix by remember { mutableStateOf<List<Float>>(emptyList()) }
+    val earSamples = remember { mutableStateListOf<Float>() }
+    val marSamples = remember { mutableStateListOf<Float>() }
+    val yawSamples = remember { mutableStateListOf<Float>() }
+    val pitchSamples = remember { mutableStateListOf<Float>() }
+    val rollSamples = remember { mutableStateListOf<Float>() }
+    val centerXSamples = remember { mutableStateListOf<Float>() }
+    val centerYSamples = remember { mutableStateListOf<Float>() }
+    val faceMatrixSamples = remember { mutableStateListOf<List<Float>>() }
+    val qualityEvaluator = remember {
+        CalibrationQualityEvaluator()
+    }
+    var calibrationMessage by remember {
+        mutableStateOf(
+            "Coloque el teléfono en el soporte y mantenga su postura normal."
+        )
+    }
+    var calibrationFinalizing by remember {
+        mutableStateOf(false)
+    }
     Box(
         modifier=Modifier
             .fillMaxSize()
@@ -131,18 +130,119 @@ fun CalibrationScreen(
                 )
 
                 FaceCaptureCard(
-                    accentColor=accentColor,
-                    faceDetected=faceDetected,
+                    accentColor = accentColor,
+                    faceDetected = faceDetected,
                     onFaceDetected = { metrics ->
+
                         faceDetected = metrics.detected
-                        noseX = metrics.centerX
-                        noseY = metrics.centerY
-                        currentEAR = metrics.ear
-                        currentMAR = metrics.mar
-                        currentYaw = metrics.yaw
-                        currentPitch = metrics.pitch
-                        currentRoll = metrics.roll
-                        currentFaceMatrix = metrics.faceMatrix
+
+                        if (!calibrationCompleted && !calibrationFinalizing) {
+
+                            val quality = qualityEvaluator.evaluate(metrics)
+
+                            progress = quality.progress
+                            calibrationMessage = quality.message
+
+                            if (quality.resetSamples) {
+                                earSamples.clear()
+                                marSamples.clear()
+                                yawSamples.clear()
+                                pitchSamples.clear()
+                                rollSamples.clear()
+                                centerXSamples.clear()
+                                centerYSamples.clear()
+                                faceMatrixSamples.clear()
+                            }
+
+                            if (quality.canTakeSample) {
+                                earSamples.add(metrics.ear)
+                                marSamples.add(metrics.mar)
+
+                                yawSamples.add(metrics.yaw)
+                                pitchSamples.add(metrics.pitch)
+                                rollSamples.add(metrics.roll)
+
+                                centerXSamples.add(metrics.centerX)
+                                centerYSamples.add(metrics.centerY)
+
+                                faceMatrixSamples.add(
+                                    metrics.faceMatrix.toList()
+                                )
+                            }
+
+                            if (
+                                quality.isComplete &&
+                                faceMatrixSamples.size >= 20
+                            ) {
+                                calibrationFinalizing = true
+
+                                val earBase = earSamples.medianValue()
+                                val marBase = marSamples.medianValue()
+
+                                val yawBase = yawSamples.medianValue()
+                                val pitchBase = pitchSamples.medianValue()
+                                val rollBase = rollSamples.medianValue()
+
+                                val centerXBase = centerXSamples.medianValue()
+                                val centerYBase = centerYSamples.medianValue()
+
+                                val faceMatrixBase = selectRepresentativeFaceMatrix(
+                                    faceMatrixSamples
+                                )
+
+                                if (faceMatrixBase.size < 16) {
+                                    calibrationFinalizing = false
+                                    qualityEvaluator.reset()
+
+                                    earSamples.clear()
+                                    marSamples.clear()
+                                    yawSamples.clear()
+                                    pitchSamples.clear()
+                                    rollSamples.clear()
+                                    centerXSamples.clear()
+                                    centerYSamples.clear()
+                                    faceMatrixSamples.clear()
+
+                                    progress = 0f
+
+                                    calibrationMessage =
+                                        "No se pudo validar la postura. Intente nuevamente."
+
+                                } else {
+
+                                    CalibrationManager.calibration = UserCalibration(
+                                        earBase = earBase,
+                                        marBase = marBase,
+                                        yawBase = yawBase,
+                                        pitchBase = pitchBase,
+                                        rollBase = rollBase,
+                                        centerXBase = centerXBase,
+                                        centerYBase = centerYBase,
+                                        faceMatrixBase = faceMatrixBase
+                                    )
+
+                                    UserSession.calibrationCompleted = true
+                                    calibrationCompleted = true
+
+                                    calibrationMessage =
+                                        "Calibración completada correctamente."
+
+                                    Log.d(
+                                        "Calibration",
+                                        """
+                                            EAR base: $earBase
+                                            MAR base: $marBase
+                                            YAW base: $yawBase
+                                            PITCH base: $pitchBase
+                                            ROLL base: $rollBase
+                                            CENTER X base: $centerXBase
+                                            CENTER Y base: $centerYBase
+                                            Muestras válidas: ${faceMatrixSamples.size}
+                                            """.trimIndent()
+                                    )
+                                }
+                            }
+                        }
                     }
                 )
 
@@ -163,14 +263,9 @@ fun CalibrationScreen(
                 )
 
                 Text(
-                    text=
-                        when{
-                            calibrationCompleted -> "Calibración completada"
-                            faceDetected -> "Mantenga el rostro estable..."
-                            else -> "Ubique el dispositivo y asegúrese de que su rostro sea visible"
-                        },
-                    color=Color.White,
-                    fontSize=14.sp
+                    text = calibrationMessage,
+                    color = Color.White,
+                    fontSize = 14.sp
                 )
             }
             Column{
@@ -216,6 +311,12 @@ fun CalibrationScreen(
                     onClick={
                         faceDetected = false
                         calibrationCompleted = false
+                        calibrationFinalizing = false
+
+                        UserSession.calibrationCompleted = false
+                        CalibrationManager.calibration = null
+
+                        qualityEvaluator.reset()
 
                         earSamples.clear()
                         marSamples.clear()
@@ -224,8 +325,12 @@ fun CalibrationScreen(
                         rollSamples.clear()
                         centerXSamples.clear()
                         centerYSamples.clear()
+                        faceMatrixSamples.clear()
 
                         progress = 0f
+
+                        calibrationMessage =
+                            "Coloque el teléfono en el soporte y mantenga su postura normal."
                     }
                 ){
                     Icon(
@@ -249,86 +354,6 @@ fun CalibrationScreen(
                     Modifier.height(15.dp)
                 )
             }
-        }
-    }
-    LaunchedEffect(
-        faceDetected,
-        noseX,
-        noseY,
-        calibrationCompleted
-    ){
-        if(calibrationCompleted){
-            return@LaunchedEffect
-        }
-        while(true){
-            val faceUsable =
-                faceDetected &&
-                        noseX in 0.08f..0.92f &&
-                        noseY in 0.08f..0.92f &&
-                        currentEAR > 0f &&
-                        currentFaceMatrix.size >= 16
-
-            if(
-                faceUsable
-            ){
-                progress += 0.02f
-                earSamples.add(currentEAR)
-                marSamples.add(currentMAR)
-                yawSamples.add(currentYaw)
-                pitchSamples.add(currentPitch)
-                rollSamples.add(currentRoll)
-                centerXSamples.add(noseX)
-                centerYSamples.add(noseY)
-            }
-            else{
-                progress = 0f
-            }
-
-            if(progress >= 1f){
-                val avgEAR = earSamples.average().toFloat()
-                val avgMAR = marSamples.average().toFloat()
-                val avgYaw = yawSamples.average().toFloat()
-                val avgPitch = pitchSamples.average().toFloat()
-                val avgRoll = rollSamples.average().toFloat()
-                val avgCenterX = centerXSamples.average().toFloat()
-                val avgCenterY = centerYSamples.average().toFloat()
-
-                CalibrationManager.calibration = UserCalibration(
-                    earBase = avgEAR,
-                    marBase = avgMAR,
-                    yawBase = avgYaw,
-                    pitchBase = avgPitch,
-                    rollBase = avgRoll,
-                    centerXBase = avgCenterX,
-                    centerYBase = avgCenterY,
-                    faceMatrixBase = currentFaceMatrix
-                )
-                Log.d(
-                    "Calibration",
-                    """
-                    EAR promedio: $avgEAR
-                    MAR promedio: $avgMAR
-                
-                    YAW promedio: $avgYaw
-                    PITCH promedio: $avgPitch
-                    ROLL promedio: $avgRoll
-                
-                    CENTER X promedio: $avgCenterX
-                    CENTER Y promedio: $avgCenterY
-                
-                    Calibración:
-                    ${CalibrationManager.calibration}
-                    """.trimIndent()
-                )
-                UserSession.calibrationCompleted =
-                    true
-                calibrationCompleted=true
-                break
-            }
-
-            kotlinx.coroutines.delay(
-                100
-            )
         }
     }
 }
