@@ -3,6 +3,7 @@ package com.example.visiosafe.dms
 import com.example.visiosafe.camera.FaceMetrics
 import com.example.visiosafe.camera.UserCalibration
 import kotlin.math.max
+import kotlin.math.abs
 
 data class DmsEvaluationResult(
     val status: DriverStatus,
@@ -69,9 +70,17 @@ class DmsFrameEvaluator(
         val mouthOpenNow =
             metrics.mar > mouthOpenThreshold
 
+        val centerXBase = calibration?.centerXBase ?: 0.5f
+        val centerYBase = calibration?.centerYBase ?: 0.5f
+
+        val deltaX = abs(metrics.centerX - centerXBase)
+        val deltaY = abs(metrics.centerY - centerYBase)
+
         val outOfFrameNow =
-            metrics.centerX !in 0.22f..0.78f ||
-                    metrics.centerY !in 0.18f..0.82f
+            metrics.centerX !in 0.05f..0.95f ||
+                    metrics.centerY !in 0.05f..0.95f ||
+                    deltaX > 0.26f ||
+                    deltaY > 0.24f
 
         if (eyeClosedNow) {
             closedEyeFrames++

@@ -11,6 +11,7 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.framework.image.MediaImageBuilder
 import com.example.visiosafe.camera.utils.calculateEAR
 import com.example.visiosafe.camera.utils.calculateMAR
+import com.example.visiosafe.camera.utils.calculateHeadPose
 
 @OptIn(ExperimentalGetImage::class)
 class FaceAnalyzer(
@@ -55,56 +56,55 @@ class FaceAnalyzer(
                     if(detected){
                         val landmarks= result.faceLandmarks()[0]
                         val nose= landmarks[1]
-                        val leftEyePoints =
-                            FaceLandmarkIndices.LEFT_EYE
-                                .map{
-                                    Pair(
-                                        landmarks[it].x(),
-                                        landmarks[it].y()
-                                    )
-                                }
-                        val rightEyePoints =
-                            FaceLandmarkIndices.RIGHT_EYE
-                                .map{
-                                    Pair(
-                                        landmarks[it].x(),
-                                        landmarks[it].y()
-                                    )
-                                }
-                        val mouthPoints =
-                            FaceLandmarkIndices.MOUTH
-                                .map{
-
-                                    Pair(
-                                        landmarks[it].x(),
-                                        landmarks[it].y()
-                                    )
-
-                                }
-                        val leftEAR =
-                            calculateEAR(
-                                leftEyePoints
+                        val leftEyePoints = FaceLandmarkIndices.LEFT_EYE.map {
+                            Pair(landmarks[it].x(), landmarks[it].y())
+                        }
+                        val rightEyePoints = FaceLandmarkIndices.RIGHT_EYE.map {
+                            Pair(landmarks[it].x(), landmarks[it].y())
+                        }
+                        val mouthPoints = FaceLandmarkIndices.MOUTH.map {
+                            Pair(landmarks[it].x(), landmarks[it].y())
+                        }
+                        val leftEAR = calculateEAR(leftEyePoints)
+                        val rightEAR = calculateEAR(rightEyePoints)
+                        val ear = (leftEAR + rightEAR) / 2f
+                        val mar = calculateMAR(mouthPoints)
+                        val headPose = calculateHeadPose(
+                            nose = Pair(
+                                landmarks[FaceLandmarkIndices.NOSE_TIP].x(),
+                                landmarks[FaceLandmarkIndices.NOSE_TIP].y()
+                            ),
+                            leftEyeOuter = Pair(
+                                landmarks[FaceLandmarkIndices.LEFT_EYE_OUTER].x(),
+                                landmarks[FaceLandmarkIndices.LEFT_EYE_OUTER].y()
+                            ),
+                            rightEyeOuter = Pair(
+                                landmarks[FaceLandmarkIndices.RIGHT_EYE_OUTER].x(),
+                                landmarks[FaceLandmarkIndices.RIGHT_EYE_OUTER].y()
+                            ),
+                            mouthLeft = Pair(
+                                landmarks[FaceLandmarkIndices.MOUTH_LEFT].x(),
+                                landmarks[FaceLandmarkIndices.MOUTH_LEFT].y()
+                            ),
+                            mouthRight = Pair(
+                                landmarks[FaceLandmarkIndices.MOUTH_RIGHT].x(),
+                                landmarks[FaceLandmarkIndices.MOUTH_RIGHT].y()
+                            ),
+                            chin = Pair(
+                                landmarks[FaceLandmarkIndices.CHIN].x(),
+                                landmarks[FaceLandmarkIndices.CHIN].y()
                             )
-                        val rightEAR =
-                            calculateEAR(
-                                rightEyePoints
-                            )
-                        val ear =
-                            (
-                                    leftEAR +
-                                            rightEAR
-                                    ) / 2f
-                        val mar =
-                            calculateMAR(
-                                mouthPoints
-                            )
+                        )
                         onFaceDetected(
                             FaceMetrics(
                                 detected = true,
                                 centerX = nose.x(),
                                 centerY = nose.y(),
                                 ear = ear,
-                                mar = mar
+                                mar = mar,
+                                yaw = headPose.yaw,
+                                pitch = headPose.pitch,
+                                roll = headPose.roll
                             )
                         )
 
@@ -115,7 +115,10 @@ class FaceAnalyzer(
                                 centerX = 0f,
                                 centerY = 0f,
                                 ear = 0f,
-                                mar = 0f
+                                mar = 0f,
+                                yaw = 0f,
+                                pitch = 0f,
+                                roll = 0f
                             )
                         )
                     }

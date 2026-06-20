@@ -177,6 +177,9 @@ fun ActiveMonitorView(
     var elapsedMillis by remember {
         mutableLongStateOf(0L)
     }
+    var currentRoll by remember {
+        mutableFloatStateOf(0f)
+    }
     LaunchedEffect(turnStartedAtMillis) {
         while (turnStartedAtMillis != null) {
             elapsedMillis = SystemClock.elapsedRealtime() - turnStartedAtMillis
@@ -211,6 +214,7 @@ fun ActiveMonitorView(
                 onMetricsChanged = { metrics ->
                     currentEAR = metrics.ear
                     currentMAR = metrics.mar
+                    currentRoll = metrics.roll
                     val result = evaluator.evaluate(
                         metrics = metrics,
                         calibration = CalibrationManager.calibration
@@ -290,11 +294,7 @@ fun ActiveMonitorView(
                     LiveMetricChip(
                         modifier = Modifier.weight(1f),
                         label = "Pose",
-                        value =
-                            if (driverStatus == DriverStatus.OUT_OF_FRAME)
-                                "Fuera"
-                            else
-                                "OK",
+                        value = "${"%.0f".format(currentRoll)}°",
                         color =
                             if (driverStatus == DriverStatus.OUT_OF_FRAME)
                                 Color(0xFFFF9800)

@@ -28,11 +28,11 @@ import com.example.visiosafe.camera.CalibrationManager
 import com.example.visiosafe.camera.CameraPreview
 import com.example.visiosafe.camera.FaceMetrics
 import com.example.visiosafe.camera.UserCalibration
-import com.example.visiosafe.ui.components.FaceOvalOverlay
 import android.util.Log
 import com.example.visiosafe.camera.UserSession
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 
-//@Preview
 @Composable
 fun CalibrationScreen(
     onCalibrationFinished:()->Unit
@@ -58,22 +58,18 @@ fun CalibrationScreen(
     var progress by remember {
         mutableFloatStateOf(0f)
     }
-    var currentEAR by remember {
-        mutableFloatStateOf(0f)
-    }
-    var currentMAR by remember {
-        mutableFloatStateOf(0f)
-    }
-    var earSamples by remember {
-        mutableStateOf(
-            mutableListOf<Float>()
-        )
-    }
-    var marSamples by remember {
-        mutableStateOf(
-            mutableListOf<Float>()
-        )
-    }
+    var currentEAR by remember { mutableFloatStateOf(0f) }
+    var currentMAR by remember { mutableFloatStateOf(0f) }
+    var currentYaw by remember { mutableFloatStateOf(0f) }
+    var currentPitch by remember { mutableFloatStateOf(0f) }
+    var currentRoll by remember { mutableFloatStateOf(0f) }
+    var earSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var marSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var yawSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var pitchSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var rollSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var centerXSamples by remember { mutableStateOf(mutableListOf<Float>()) }
+    var centerYSamples by remember { mutableStateOf(mutableListOf<Float>()) }
     Box(
         modifier=Modifier
             .fillMaxSize()
@@ -112,7 +108,7 @@ fun CalibrationScreen(
                 )
 
                 Text(
-                    "Posicione su rostro",
+                    "Mantenga su postura normal de conducción",
                     color=Color.White,
                     fontSize=28.sp,
                     fontWeight=FontWeight.Bold
@@ -123,9 +119,10 @@ fun CalibrationScreen(
                 )
 
                 Text(
-                    "Centre su rostro dentro del óvalo y mantenga el teléfono estable",
-                    color=Color.Gray,
-                    fontSize=14.sp
+                    "Coloque el dispositivo en su soporte, mire hacia la vía y mantenga su postura normal durante unos segundos.",
+                    color = Color.Gray,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
                 )
 
                 Spacer(
@@ -135,12 +132,15 @@ fun CalibrationScreen(
                 FaceCaptureCard(
                     accentColor=accentColor,
                     faceDetected=faceDetected,
-                    onFaceDetected={ metrics ->
+                    onFaceDetected = { metrics ->
                         faceDetected = metrics.detected
                         noseX = metrics.centerX
                         noseY = metrics.centerY
                         currentEAR = metrics.ear
                         currentMAR = metrics.mar
+                        currentYaw = metrics.yaw
+                        currentPitch = metrics.pitch
+                        currentRoll = metrics.roll
                     }
                 )
 
@@ -165,7 +165,7 @@ fun CalibrationScreen(
                         when{
                             calibrationCompleted -> "Calibración completada"
                             faceDetected -> "Mantenga el rostro estable..."
-                            else -> "Posicione su rostro"
+                            else -> "Ubique el dispositivo y asegúrese de que su rostro sea visible"
                         },
                     color=Color.White,
                     fontSize=14.sp
@@ -212,11 +212,18 @@ fun CalibrationScreen(
                 TextButton(
                     modifier=Modifier.fillMaxWidth(),
                     onClick={
-                        faceDetected=false
-                        calibrationCompleted=false
+                        faceDetected = false
+                        calibrationCompleted = false
+
                         earSamples.clear()
                         marSamples.clear()
-                        progress=0f
+                        yawSamples.clear()
+                        pitchSamples.clear()
+                        rollSamples.clear()
+                        centerXSamples.clear()
+                        centerYSamples.clear()
+
+                        progress = 0f
                     }
                 ){
                     Icon(
@@ -252,17 +259,23 @@ fun CalibrationScreen(
             return@LaunchedEffect
         }
         while(true){
-            val centered =
-                noseX in 0.35f..0.65f &&
-                        noseY in 0.30f..0.70f
+            val faceUsable =
+                faceDetected &&
+                        noseX in 0.08f..0.92f &&
+                        noseY in 0.08f..0.92f &&
+                        currentEAR > 0f
 
             if(
-                faceDetected &&
-                centered
+                faceUsable
             ){
                 progress += 0.02f
                 earSamples.add(currentEAR)
                 marSamples.add(currentMAR)
+                yawSamples.add(currentYaw)
+                pitchSamples.add(currentPitch)
+                rollSamples.add(currentRoll)
+                centerXSamples.add(noseX)
+                centerYSamples.add(noseY)
             }
             else{
                 progress = 0f
@@ -271,15 +284,38 @@ fun CalibrationScreen(
             if(progress >= 1f){
                 val avgEAR = earSamples.average().toFloat()
                 val avgMAR = marSamples.average().toFloat()
+                val avgYaw = yawSamples.average().toFloat()
+                val avgPitch = pitchSamples.average().toFloat()
+                val avgRoll = rollSamples.average().toFloat()
+                val avgCenterX = centerXSamples.average().toFloat()
+                val avgCenterY = centerYSamples.average().toFloat()
 
-                CalibrationManager.calibration =
-                    UserCalibration(
-                        earBase = avgEAR,
-                        marBase = avgMAR,
-                        yawBase = 0f,
-                        pitchBase = 0f,
-                        rollBase = 0f
-                    )
+                CalibrationManager.calibration = UserCalibration(
+                    earBase = avgEAR,
+                    marBase = avgMAR,
+                    yawBase = avgYaw,
+                    pitchBase = avgPitch,
+                    rollBase = avgRoll,
+                    centerXBase = avgCenterX,
+                    centerYBase = avgCenterY
+                )
+                Log.d(
+                    "Calibration",
+                    """
+                    EAR promedio: $avgEAR
+                    MAR promedio: $avgMAR
+                
+                    YAW promedio: $avgYaw
+                    PITCH promedio: $avgPitch
+                    ROLL promedio: $avgRoll
+                
+                    CENTER X promedio: $avgCenterX
+                    CENTER Y promedio: $avgCenterY
+                
+                    Calibración:
+                    ${CalibrationManager.calibration}
+                    """.trimIndent()
+                )
                 UserSession.calibrationCompleted =
                     true
                 calibrationCompleted=true
@@ -330,20 +366,9 @@ fun FaceCaptureCard(
                 )
         )
 
-        // Óvalo guía
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(
-                    width = 180.dp,
-                    height = 260.dp
-                ),
-            contentAlignment = Alignment.Center
-        ){
-            FaceOvalOverlay(
-                accentColor = accentColor
-            )
-        }
+        CalibrationGuideFrame(
+            color = accentColor
+        )
 
         Surface(
             modifier=Modifier
@@ -418,4 +443,77 @@ fun CalibrationStep(
     Spacer(
         Modifier.height(15.dp)
     )
+}
+
+@Composable
+fun CalibrationGuideFrame(
+    color: Color
+) {
+    Canvas(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        val strokeWidth = 6f
+        val cornerLength = 48f
+
+        val left = size.width * 0.12f
+        val right = size.width * 0.88f
+        val top = size.height * 0.16f
+        val bottom = size.height * 0.84f
+
+        drawLine(
+            color = color,
+            start = Offset(left, top),
+            end = Offset(left + cornerLength, top),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(left, top),
+            end = Offset(left, top + cornerLength),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(right, top),
+            end = Offset(right - cornerLength, top),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(right, top),
+            end = Offset(right, top + cornerLength),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(left, bottom),
+            end = Offset(left + cornerLength, bottom),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(left, bottom),
+            end = Offset(left, bottom - cornerLength),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(right, bottom),
+            end = Offset(right - cornerLength, bottom),
+            strokeWidth = strokeWidth
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(right, bottom),
+            end = Offset(right, bottom - cornerLength),
+            strokeWidth = strokeWidth
+        )
+    }
 }
