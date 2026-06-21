@@ -22,6 +22,11 @@ import com.example.visiosafe.dms.session.SessionManager
 import com.example.visiosafe.dms.session.SessionMetrics
 import com.example.visiosafe.dms.session.SessionMetricsCalculator
 import com.example.visiosafe.ui.screens.summary.TurnSummaryScreen
+import androidx.compose.ui.platform.LocalContext
+import com.example.visiosafe.data.local.VisioSafeDatabase
+import com.example.visiosafe.data.repository.SessionRepository
+import androidx.compose.runtime.collectAsState
+import com.example.visiosafe.ui.screens.dashboard.HistoryScreen
 
 @Composable
 fun MainScreen() {
@@ -54,6 +59,21 @@ fun MainScreen() {
     )
     val scope = rememberCoroutineScope()
 
+    val appContext = LocalContext.current.applicationContext
+
+    val sessionRepository = remember(appContext) {
+        SessionRepository(
+            dao = VisioSafeDatabase
+                .getInstance(appContext)
+                .drivingSessionDao()
+        )
+    }
+    val savedSessions by sessionRepository
+        .observeSessionsWithEvents()
+        .collectAsState(
+            initial = emptyList()
+        )
+
     fun startTurn() {
         isMonitoring = true
         turnStartedAtMillis = SystemClock.elapsedRealtime()
@@ -61,16 +81,32 @@ fun MainScreen() {
         currentSession = sessionManager.snapshot()
     }
     fun endTurn() {
-        lastCompletedSession = sessionManager.endSession()
-        lastSessionMetrics =
-            lastCompletedSession?.let { session ->
+        val completedSession = sessionManager.endSession()
+        val completedMetrics =
+            completedSession?.let { session ->
                 SessionMetricsCalculator.calculate(session)
             }
+
+        lastCompletedSession = completedSession
+        lastSessionMetrics = completedMetrics
+
+        if (
+            completedSession != null &&
+            completedMetrics != null
+        ) {
+            scope.launch {
+                sessionRepository.saveCompletedSession(
+                    session = completedSession,
+                    metrics = completedMetrics
+                )
+            }
+        }
+
         currentSession = null
         isMonitoring = false
         turnStartedAtMillis = null
         startVerificationRequested = false
-        showTurnSummary = lastSessionMetrics != null
+        showTurnSummary = completedMetrics != null
     }
 
     if (showTurnSummary && lastSessionMetrics != null && lastCompletedSession != null) {
@@ -198,7 +234,9 @@ fun MainScreen() {
                                 endTurn()
                             }
                         )
-                        2 -> HistoryScreen()
+                        2 -> HistoryScreen(
+                            sessions = savedSessions
+                        )
                         3 -> SettingsScreen()
                     }
 
