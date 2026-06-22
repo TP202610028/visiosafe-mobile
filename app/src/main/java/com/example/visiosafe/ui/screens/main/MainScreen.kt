@@ -30,6 +30,15 @@ import com.example.visiosafe.ui.screens.dashboard.HomeDashboardCalculator
 import androidx.compose.runtime.getValue
 import com.example.visiosafe.data.preferences.AppPreferencesRepository
 import com.example.visiosafe.data.preferences.DriverMonitoringSettings
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+
+private const val HOME_PAGE = 0
+private const val MONITOR_PAGE = 1
+private const val HISTORY_PAGE = 2
+private const val SETTINGS_PAGE = 3
 
 @Composable
 fun MainScreen(
@@ -63,6 +72,25 @@ fun MainScreen(
     val pagerState = rememberPagerState(
         pageCount = { bottomItems.size }
     )
+    var showFinishTurnDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+    BackHandler(
+        enabled = isMonitoring && !showFinishTurnDialog
+    ) {
+        showFinishTurnDialog = true
+    }
+    LaunchedEffect(
+        isMonitoring,
+        pagerState.currentPage
+    ) {
+        if (
+            isMonitoring &&
+            pagerState.currentPage != MONITOR_PAGE
+        ) {
+            pagerState.scrollToPage(MONITOR_PAGE)
+        }
+    }
     val scope = rememberCoroutineScope()
 
     val appContext = LocalContext.current.applicationContext
@@ -133,6 +161,42 @@ fun MainScreen(
         startVerificationRequested = false
         showTurnSummary = completedMetrics != null
     }
+    if (showFinishTurnDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showFinishTurnDialog = false
+            },
+            title = {
+                Text("Monitoreo activo")
+            },
+            text = {
+                Text(
+                    "Finaliza el turno antes de salir. " +
+                            "Así VisioSafe podrá seguir analizando " +
+                            "el rostro y registrando alertas."
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showFinishTurnDialog = false
+                    }
+                ) {
+                    Text("Continuar monitoreando")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFinishTurnDialog = false
+                        endTurn()
+                    }
+                ) {
+                    Text("Finalizar turno")
+                }
+            }
+        )
+    }
 
     if (showTurnSummary && lastSessionMetrics != null && lastCompletedSession != null) {
         TurnSummaryScreen(
@@ -161,33 +225,35 @@ fun MainScreen(
                     containerColor = Color(0xFF050B18)
                 ) {
                     bottomItems.forEachIndexed { index, item ->
-
-                        val selected =
-                            pagerState.currentPage == index
+                        val itemLabel = when (index) {
+                            HOME_PAGE -> "Inicio"
+                            MONITOR_PAGE -> "Monitor"
+                            HISTORY_PAGE -> "Historial"
+                            SETTINGS_PAGE -> "Configuración"
+                            else -> ""
+                        }
+                        val navigationEnabled =
+                            !isMonitoring || index == MONITOR_PAGE
 
                         NavigationBarItem(
-                            selected = selected,
+                            selected = pagerState.currentPage == index,
+                            enabled = navigationEnabled,
                             onClick = {
-                                scope.launch {
-                                    pagerState.animateScrollToPage(index)
+                                if (navigationEnabled) {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(index)
+                                    }
                                 }
                             },
                             icon = {
                                 Icon(
-                                    item.icon,
-                                    contentDescription = item.title
+                                    imageVector = item.icon,
+                                    contentDescription = itemLabel
                                 )
                             },
                             label = {
-                                Text(item.title)
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF00C8FF),
-                                selectedTextColor = Color(0xFF00C8FF),
-                                unselectedIconColor = Color.Gray,
-                                unselectedTextColor = Color.Gray,
-                                indicatorColor = Color.Transparent
-                            )
+                                Text(itemLabel)
+                            }
                         )
                     }
                 }
@@ -211,7 +277,8 @@ fun MainScreen(
 
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !isMonitoring
                 ) { page ->
 
                     when (page) {
