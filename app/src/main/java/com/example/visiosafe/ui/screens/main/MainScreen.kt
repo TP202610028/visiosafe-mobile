@@ -27,6 +27,7 @@ import com.example.visiosafe.data.local.VisioSafeDatabase
 import com.example.visiosafe.data.repository.SessionRepository
 import androidx.compose.runtime.collectAsState
 import com.example.visiosafe.ui.screens.dashboard.HistoryScreen
+import com.example.visiosafe.ui.screens.dashboard.HomeDashboardCalculator
 
 @Composable
 fun MainScreen() {
@@ -73,6 +74,11 @@ fun MainScreen() {
         .collectAsState(
             initial = emptyList()
         )
+    val homeDashboardData = remember(savedSessions) {
+        HomeDashboardCalculator.calculate(
+            sessions = savedSessions
+        )
+    }
 
     fun startTurn() {
         isMonitoring = true
@@ -193,10 +199,12 @@ fun MainScreen() {
                         0 -> HomeScreen(
                             isMonitoring = isMonitoring,
                             turnStartedAtMillis = turnStartedAtMillis,
+                            dashboardData = homeDashboardData,
                             onStartTurn = {
                                 if (!isMonitoring) {
                                     startVerificationRequested = true
                                 }
+
                                 scope.launch {
                                     pagerState.animateScrollToPage(1)
                                 }

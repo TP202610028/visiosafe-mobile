@@ -31,11 +31,24 @@ import androidx.compose.ui.geometry.Offset
 import com.example.visiosafe.dms.CalibrationQualityEvaluator
 import com.example.visiosafe.camera.utils.medianValue
 import com.example.visiosafe.camera.utils.selectRepresentativeFaceMatrix
+import androidx.compose.ui.platform.LocalContext
+import com.example.visiosafe.data.preferences.AppPreferencesRepository
+import kotlinx.coroutines.launch
 
 @Composable
 fun CalibrationScreen(
     onCalibrationFinished:()->Unit
 ){
+    val appContext = LocalContext.current.applicationContext
+    val appPreferences = remember(appContext) {
+        AppPreferencesRepository(appContext)
+    }
+
+    val scope = rememberCoroutineScope()
+
+    var fallbackCalibration by remember {
+        mutableStateOf(CalibrationManager.calibration)
+    }
     // esto vendrá desde MediaPipe
     var faceDetected by remember {
         mutableStateOf(false)
@@ -209,8 +222,7 @@ fun CalibrationScreen(
                                         "No se pudo validar la postura. Intente nuevamente."
 
                                 } else {
-
-                                    CalibrationManager.calibration = UserCalibration(
+                                    val newCalibration = UserCalibration(
                                         earBase = earBase,
                                         marBase = marBase,
                                         yawBase = yawBase,
@@ -221,25 +233,47 @@ fun CalibrationScreen(
                                         faceMatrixBase = faceMatrixBase
                                     )
 
-                                    UserSession.calibrationCompleted = true
-                                    calibrationCompleted = true
+                                    calibrationMessage = "Guardando calibración..."
 
-                                    calibrationMessage =
-                                        "Calibración completada correctamente."
+                                    scope.launch {
+                                        try {
+                                            appPreferences.saveCalibration(newCalibration)
 
-                                    Log.d(
-                                        "Calibration",
-                                        """
-                                            EAR base: $earBase
-                                            MAR base: $marBase
-                                            YAW base: $yawBase
-                                            PITCH base: $pitchBase
-                                            ROLL base: $rollBase
-                                            CENTER X base: $centerXBase
-                                            CENTER Y base: $centerYBase
-                                            Muestras válidas: ${faceMatrixSamples.size}
-                                            """.trimIndent()
-                                    )
+                                            CalibrationManager.calibration = newCalibration
+                                            UserSession.calibrationCompleted = true
+
+                                            fallbackCalibration = newCalibration
+                                            calibrationCompleted = true
+
+                                            calibrationMessage =
+                                                "Calibración completada correctamente."
+
+                                            Log.d(
+                                                "Calibration",
+                                                """
+                                                    EAR base: $earBase
+                                                    MAR base: $marBase
+                                                    YAW base: $yawBase
+                                                    PITCH base: $pitchBase
+                                                    ROLL base: $rollBase
+                                                    CENTER X base: $centerXBase
+                                                    CENTER Y base: $centerYBase
+                                                    Muestras válidas: ${faceMatrixSamples.size}
+                                                    """.trimIndent()
+                                            )
+                                        } catch (error: Exception) {
+                                            calibrationFinalizing = false
+
+                                            calibrationMessage =
+                                                "No se pudo guardar la calibración. Intente nuevamente."
+
+                                            Log.e(
+                                                "Calibration",
+                                                "Error al guardar calibración",
+                                                error
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -313,8 +347,8 @@ fun CalibrationScreen(
                         calibrationCompleted = false
                         calibrationFinalizing = false
 
-                        UserSession.calibrationCompleted = false
-                        CalibrationManager.calibration = null
+                        CalibrationManager.calibration = fallbackCalibration
+                        UserSession.calibrationCompleted = fallbackCalibration != null
 
                         qualityEvaluator.reset()
 

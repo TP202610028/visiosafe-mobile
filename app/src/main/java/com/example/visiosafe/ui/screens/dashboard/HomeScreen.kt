@@ -24,13 +24,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.visiosafe.dms.DriverStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
     isMonitoring: Boolean,
     turnStartedAtMillis: Long?,
+    dashboardData: HomeDashboardData,
     onStartTurn: () -> Unit
 ) {
+    val monitoredTime = formatHomeDuration(
+        dashboardData.todayMonitoredDurationMs
+    )
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -90,16 +98,16 @@ fun HomeScreen(
             MetricCard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.AccessTime,
-                value = "0",
-                unit = "h",
-                label = "Horas monitoreadas",
+                value = monitoredTime.value,
+                unit = monitoredTime.unit,
+                label = "Tiempo monitoreado",
                 color = Color(0xFF00C8FF)
             )
 
             MetricCard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.WarningAmber,
-                value = "0",
+                value = dashboardData.todayAlertCount.toString(),
                 unit = "",
                 label = "Alertas emitidas",
                 color = Color(0xFFFFC107)
@@ -118,17 +126,17 @@ fun HomeScreen(
             MetricCard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.TrendingUp,
-                value = "100",
-                unit = "%",
-                label = "Puntaje de seguridad",
+                value = dashboardData.todaySafetyScore?.toString() ?: "—",
+                unit = if (dashboardData.todaySafetyScore != null) "%" else "",
+                label = "Puntaje de hoy",
                 color = Color(0xFF00E676),
-                highlighted = true
+                highlighted = dashboardData.todaySafetyScore != null
             )
 
             MetricCard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.Shield,
-                value = "0",
+                value = dashboardData.todayCompletedTurns.toString(),
                 unit = "",
                 label = "Turnos completados",
                 color = Color(0xFF00C8FF)
@@ -147,7 +155,9 @@ fun HomeScreen(
             Modifier.height(14.dp)
         )
 
-        LastAlertCard()
+        LastAlertCard(
+            lastAlert = dashboardData.lastAlert
+        )
 
         Spacer(
             Modifier.height(24.dp)
@@ -416,14 +426,25 @@ fun MetricCard(
 }
 
 @Composable
-fun LastAlertCard() {
+fun LastAlertCard(
+    lastAlert: HomeLastAlert?
+) {
+    val alertColor = lastAlert?.status?.homeColor()
+        ?: Color(0xFFFF4D5E)
+
+    val title = lastAlert?.status?.homeLabel()
+        ?: "Sin alertas recientes"
+
+    val description = lastAlert?.let { alert ->
+        "Registrada ${formatAlertMoment(alert.occurredAtEpochMs)}"
+    } ?: "Inicie un turno para comenzar el monitoreo"
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = Color(0xFFFF4D5E).copy(alpha = 0.35f),
+                color = alertColor.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(20.dp)
             ),
         shape = RoundedCornerShape(20.dp),
@@ -431,26 +452,22 @@ fun LastAlertCard() {
             containerColor = Color(0xFF111827)
         )
     ) {
-
         Row(
             modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFFF4D5E).copy(alpha = 0.15f),
+                color = alertColor.copy(alpha = 0.15f),
                 modifier = Modifier.size(48.dp)
             ) {
-
                 Box(
                     contentAlignment = Alignment.Center
                 ) {
-
                     Icon(
                         imageVector = Icons.Outlined.WarningAmber,
                         contentDescription = null,
-                        tint = Color(0xFFFF4D5E)
+                        tint = alertColor
                     )
                 }
             }
@@ -460,16 +477,15 @@ fun LastAlertCard() {
             )
 
             Column {
-
                 Text(
-                    text = "Sin alertas recientes",
+                    text = title,
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
 
                 Text(
-                    text = "Inicie un turno para comenzar el monitoreo",
+                    text = description,
                     color = Color(0xFF7F8AA8),
                     fontSize = 14.sp
                 )
@@ -518,4 +534,72 @@ fun SafetyTipCard() {
             )
         }
     }
+}
+
+private data class HomeDurationDisplay(
+    val value: String,
+    val unit: String
+)
+
+private fun formatHomeDuration(
+    durationMs: Long
+): HomeDurationDisplay {
+    val totalMinutes =
+        (durationMs / 60_000L).coerceAtLeast(0L)
+
+    return when {
+        totalMinutes >= 60L -> {
+            val totalHours =
+                durationMs.toDouble() / 3_600_000.0
+
+            HomeDurationDisplay(
+                value = String.format(
+                    Locale("es", "ES"),
+                    "%.1f",
+                    totalHours
+                ),
+                unit = "h"
+            )
+        }
+
+        else -> {
+            HomeDurationDisplay(
+                value = totalMinutes.toString(),
+                unit = "min"
+            )
+        }
+    }
+}
+
+private fun DriverStatus.homeLabel(): String {
+    return when (this) {
+        DriverStatus.YAWN -> "Bostezo detectado"
+        DriverStatus.DISTRACTION -> "Distracción detectada"
+        DriverStatus.OUT_OF_FRAME -> "Fuera de encuadre"
+        DriverStatus.FACE_MISSING -> "Rostro no detectado"
+        DriverStatus.FATIGUE -> "Fatiga detectada"
+        DriverStatus.MICROSLEEP -> "Posible microsueño"
+        DriverStatus.ATTENTIVE -> "Sin alertas recientes"
+    }
+}
+
+private fun DriverStatus.homeColor(): Color {
+    return when (this) {
+        DriverStatus.YAWN -> Color(0xFFFFC107)
+        DriverStatus.DISTRACTION -> Color(0xFFFF9800)
+        DriverStatus.OUT_OF_FRAME -> Color(0xFFFF9800)
+        DriverStatus.FACE_MISSING -> Color(0xFFFF4D5E)
+        DriverStatus.FATIGUE -> Color(0xFFFF4D5E)
+        DriverStatus.MICROSLEEP -> Color(0xFFFF1744)
+        DriverStatus.ATTENTIVE -> Color(0xFF7F8AA8)
+    }
+}
+
+private fun formatAlertMoment(
+    epochMs: Long
+): String {
+    return SimpleDateFormat(
+        "dd MMM · hh:mm a",
+        Locale("es", "ES")
+    ).format(Date(epochMs))
 }
