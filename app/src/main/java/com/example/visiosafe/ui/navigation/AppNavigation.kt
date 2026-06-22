@@ -32,6 +32,28 @@ import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
 import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
 import kotlinx.coroutines.launch
 import com.example.visiosafe.ui.screens.dashboard.HelpFaqScreen
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.delay
+import com.example.visiosafe.R
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private object AppRoute {
     const val BOOTSTRAP = "bootstrap"
@@ -193,11 +215,28 @@ private fun StartupGate(
     appContext: Context,
     onDestinationResolved: (String) -> Unit
 ) {
-    LaunchedEffect(startupState) {
+    var minimumDisplayFinished by remember {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(Unit) {
+        delay(700L)
+        minimumDisplayFinished = true
+    }
+
+    LaunchedEffect(
+        startupState,
+        minimumDisplayFinished
+    ) {
         val state = startupState ?: return@LaunchedEffect
 
+        if (!minimumDisplayFinished) {
+            return@LaunchedEffect
+        }
+
         CalibrationManager.calibration = state.calibration
-        UserSession.calibrationCompleted = state.hasValidCalibration
+        UserSession.calibrationCompleted =
+            state.hasValidCalibration
 
         onDestinationResolved(
             resolveStartDestination(
@@ -207,15 +246,71 @@ private fun StartupGate(
         )
     }
 
+    VisioSafeLoadingScreen()
+}
+
+@Composable
+private fun VisioSafeLoadingScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF010B1F)),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF020817),
+                        Color(0xFF010B1F),
+                        Color(0xFF00040C)
+                    )
+                )
+            )
+            .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
-            color = Color(0xFF00C8FF)
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(
+                    id = R.drawable.visiosafe_logo
+                ),
+                contentDescription = "VisioSafe",
+                modifier = Modifier.size(172.dp)
+            )
+
+            Spacer(Modifier.height(28.dp))
+
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = Color.White
+                        )
+                    ) {
+                        append("Visio")
+                    }
+
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFF00C8FF)
+                        )
+                    ) {
+                        append("Safe")
+                    }
+                },
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = "Protección inteligente para\nconductores peruanos",
+                color = Color(0xFF8A9AB9),
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

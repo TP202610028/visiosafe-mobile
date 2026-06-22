@@ -13,10 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.visiosafe.ui.navigation.AppNavigation
 import com.example.visiosafe.ui.theme.VisioSafeTheme
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.dark(
                 android.graphics.Color.parseColor("#010B1F")
@@ -25,6 +30,7 @@ class MainActivity : ComponentActivity() {
                 android.graphics.Color.BLACK
             )
         )
+
         setContent {
             VisioSafeTheme {
                 AppNavigation()
