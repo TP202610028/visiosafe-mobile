@@ -26,11 +26,16 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.visiosafe.data.local.VisioSafeDatabase
 import com.example.visiosafe.data.repository.SessionRepository
 import androidx.compose.runtime.collectAsState
-import com.example.visiosafe.ui.screens.dashboard.HistoryScreen
 import com.example.visiosafe.ui.screens.dashboard.HomeDashboardCalculator
+import androidx.compose.runtime.getValue
+import com.example.visiosafe.data.preferences.AppPreferencesRepository
+import com.example.visiosafe.data.preferences.DriverMonitoringSettings
 
 @Composable
-fun MainScreen() {
+fun MainScreen(
+    onRecalibrate: () -> Unit = {},
+    onOpenHelp: () -> Unit = {}
+) {
     val sessionManager = remember {
         SessionManager()
     }
@@ -69,6 +74,20 @@ fun MainScreen() {
                 .drivingSessionDao()
         )
     }
+    val appPreferences = remember(appContext) {
+        AppPreferencesRepository(appContext)
+    }
+    val monitoringSettings by appPreferences
+        .monitoringSettings
+        .collectAsState(
+            initial = DriverMonitoringSettings()
+        )
+
+    val startupState by appPreferences
+        .startupState
+        .collectAsState(
+            initial = null
+        )
     val savedSessions by sessionRepository
         .observeSessionsWithEvents()
         .collectAsState(
@@ -217,6 +236,8 @@ fun MainScreen() {
                             onVerificationRequestHandled = {
                                 startVerificationRequested = false
                             },
+                            soundEnabled = monitoringSettings.soundEnabled,
+                            vibrationEnabled = monitoringSettings.vibrationEnabled,
                             onDriverStatusChanged = { status ->
 
                                 val sessionChanged =
@@ -245,7 +266,32 @@ fun MainScreen() {
                         2 -> HistoryScreen(
                             sessions = savedSessions
                         )
-                        3 -> SettingsScreen()
+                        3 -> SettingsScreen(
+                            settings = monitoringSettings,
+                            calibrationSavedAtEpochMs =
+                                startupState?.calibrationSavedAtEpochMs,
+                            isMonitoring = isMonitoring,
+                            onSoundEnabledChanged = { enabled ->
+                                scope.launch {
+                                    appPreferences.setSoundEnabled(enabled)
+                                }
+                            },
+                            onVibrationEnabledChanged = { enabled ->
+                                scope.launch {
+                                    appPreferences.setVibrationEnabled(enabled)
+                                }
+                            },
+                            onRecalibrate = onRecalibrate,
+                            onOpenHelp = onOpenHelp,
+                            onClearHistory = {
+                                scope.launch {
+                                    sessionRepository.clearHistory()
+
+                                    lastCompletedSession = null
+                                    lastSessionMetrics = null
+                                }
+                            }
+                        )
                     }
 
                 }

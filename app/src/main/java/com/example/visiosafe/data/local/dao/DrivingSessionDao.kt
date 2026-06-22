@@ -62,4 +62,11 @@ interface DrivingSessionDao {
         """
     )
     suspend fun getSessionCount(): Int
+
+    @Query(
+        """
+    DELETE FROM driving_sessions
+    """
+    )
+    suspend fun clearAllSessions()
 }

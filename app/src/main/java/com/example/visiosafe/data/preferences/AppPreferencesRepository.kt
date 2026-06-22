@@ -33,6 +33,11 @@ data class AppStartupState(
                 hasValidCalibration
 }
 
+data class DriverMonitoringSettings(
+    val soundEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true
+)
+
 class AppPreferencesRepository(
     private val context: Context
 ) {
@@ -50,6 +55,17 @@ class AppPreferencesRepository(
 
                 calibrationSavedAtEpochMs =
                     preferences[Keys.CALIBRATION_SAVED_AT]
+            )
+        }
+
+    val monitoringSettings: Flow<DriverMonitoringSettings> =
+        context.visioSafeDataStore.data.map { preferences ->
+            DriverMonitoringSettings(
+                soundEnabled =
+                    preferences[Keys.SOUND_ENABLED] ?: true,
+
+                vibrationEnabled =
+                    preferences[Keys.VIBRATION_ENABLED] ?: true
             )
         }
 
@@ -198,5 +214,27 @@ class AppPreferencesRepository(
 
         val FACE_MATRIX_BASE =
             stringPreferencesKey("face_matrix_base")
+
+        val SOUND_ENABLED =
+            booleanPreferencesKey("sound_enabled")
+
+        val VIBRATION_ENABLED =
+            booleanPreferencesKey("vibration_enabled")
+    }
+
+    suspend fun setSoundEnabled(
+        enabled: Boolean
+    ) {
+        context.visioSafeDataStore.edit { preferences ->
+            preferences[Keys.SOUND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setVibrationEnabled(
+        enabled: Boolean
+    ) {
+        context.visioSafeDataStore.edit { preferences ->
+            preferences[Keys.VIBRATION_ENABLED] = enabled
+        }
     }
 }

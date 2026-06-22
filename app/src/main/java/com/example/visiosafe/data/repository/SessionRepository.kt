@@ -71,4 +71,8 @@ class SessionRepository(
     suspend fun getSessionCount(): Int {
         return dao.getSessionCount()
     }
+
+    suspend fun clearHistory() {
+        dao.clearAllSessions()
+    }
 }

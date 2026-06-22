@@ -43,6 +43,7 @@ import com.example.visiosafe.dms.isMoreSevereThan
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import com.example.visiosafe.dms.DriverAlertFeedbackManager
+import androidx.compose.runtime.rememberUpdatedState
 
 @Composable
 fun MonitorScreen(
@@ -50,6 +51,8 @@ fun MonitorScreen(
     turnStartedAtMillis: Long?,
     startVerificationRequest: Boolean,
     onVerificationRequestHandled: () -> Unit,
+    soundEnabled: Boolean,
+    vibrationEnabled: Boolean,
     onDriverStatusChanged: (DriverStatus) -> Unit,
     onAlertAcknowledged: (DriverStatus) -> Unit,
     onStartMonitoring: () -> Unit,
@@ -73,6 +76,8 @@ fun MonitorScreen(
         isMonitoring -> {
             ActiveMonitorView(
                 turnStartedAtMillis = turnStartedAtMillis,
+                soundEnabled = soundEnabled,
+                vibrationEnabled = vibrationEnabled,
                 onDriverStatusChanged = onDriverStatusChanged,
                 onAlertAcknowledged = onAlertAcknowledged,
                 onEndMonitoring = onEndMonitoring
@@ -197,6 +202,8 @@ fun InactiveMonitorView(
 @Composable
 fun ActiveMonitorView(
     turnStartedAtMillis: Long?,
+    soundEnabled: Boolean,
+    vibrationEnabled: Boolean,
     onDriverStatusChanged: (DriverStatus) -> Unit,
     onAlertAcknowledged: (DriverStatus) -> Unit,
     onEndMonitoring: () -> Unit
@@ -208,7 +215,10 @@ fun ActiveMonitorView(
     val feedbackManager = remember(context) {
         DriverAlertFeedbackManager(context)
     }
-
+    val currentSoundEnabled by rememberUpdatedState(soundEnabled)
+    val currentVibrationEnabled by rememberUpdatedState(
+        vibrationEnabled
+    )
     DisposableEffect(feedbackManager) {
         onDispose {
             feedbackManager.release()
@@ -222,7 +232,11 @@ fun ActiveMonitorView(
     }
     LaunchedEffect(activeAlert) {
         activeAlert?.let { status ->
-            feedbackManager.trigger(status)
+            feedbackManager.trigger(
+                status = status,
+                soundEnabled = currentSoundEnabled,
+                vibrationEnabled = currentVibrationEnabled
+            )
         }
     }
     var lastDismissedAlertStatus by remember {

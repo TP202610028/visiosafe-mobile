@@ -16,12 +16,9 @@ class DriverAlertFeedbackManager(
 
     private val vibrator: Vibrator? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager =
-                appContext.getSystemService(
-                    VibratorManager::class.java
-                )
-
-            manager?.defaultVibrator
+            appContext.getSystemService(
+                VibratorManager::class.java
+            )?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             appContext.getSystemService(
@@ -34,60 +31,65 @@ class DriverAlertFeedbackManager(
         90
     )
 
-    fun trigger(status: DriverStatus) {
-        when (status) {
+    fun trigger(
+        status: DriverStatus,
+        soundEnabled: Boolean,
+        vibrationEnabled: Boolean
+    ) {
+        cancel()
 
-            DriverStatus.ATTENTIVE -> Unit
+        val feedback = when (status) {
+            DriverStatus.ATTENTIVE -> null
 
             DriverStatus.YAWN,
             DriverStatus.DISTRACTION,
             DriverStatus.OUT_OF_FRAME -> {
-                vibrate(
-                    longArrayOf(0, 160, 120, 160)
-                )
-
-                toneGenerator.startTone(
-                    ToneGenerator.TONE_PROP_BEEP,
-                    350
+                AlertFeedback(
+                    vibrationPattern = longArrayOf(
+                        0, 160, 120, 160
+                    ),
+                    toneDurationMs = 350
                 )
             }
 
             DriverStatus.FACE_MISSING,
             DriverStatus.FATIGUE -> {
-                vibrate(
-                    longArrayOf(0, 220, 100, 220, 100, 220)
-                )
-
-                toneGenerator.startTone(
-                    ToneGenerator.TONE_PROP_BEEP,
-                    600
+                AlertFeedback(
+                    vibrationPattern = longArrayOf(
+                        0, 220, 100, 220, 100, 220
+                    ),
+                    toneDurationMs = 600
                 )
             }
 
             DriverStatus.MICROSLEEP -> {
-                vibrate(
-                    longArrayOf(
-                        0,
-                        300,
-                        90,
-                        300,
-                        90,
-                        300,
-                        90,
-                        300
-                    )
-                )
-
-                toneGenerator.startTone(
-                    ToneGenerator.TONE_PROP_BEEP,
-                    900
+                AlertFeedback(
+                    vibrationPattern = longArrayOf(
+                        0, 300, 90, 300,
+                        90, 300, 90, 300
+                    ),
+                    toneDurationMs = 900
                 )
             }
+        }
+
+        feedback ?: return
+
+        if (vibrationEnabled) {
+            vibrate(feedback.vibrationPattern)
+        }
+
+        if (soundEnabled) {
+            toneGenerator.startTone(
+                ToneGenerator.TONE_PROP_BEEP,
+                feedback.toneDurationMs
+            )
         }
     }
 
     fun cancel() {
         vibrator?.cancel()
+        toneGenerator.stopTone()
     }
 
     fun release() {
@@ -111,4 +113,9 @@ class DriverAlertFeedbackManager(
             )
         )
     }
+
+    private data class AlertFeedback(
+        val vibrationPattern: LongArray,
+        val toneDurationMs: Int
+    )
 }

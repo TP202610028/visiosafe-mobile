@@ -31,6 +31,7 @@ import com.example.visiosafe.ui.screens.onboarding.OnboardingScreen
 import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
 import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
 import kotlinx.coroutines.launch
+import com.example.visiosafe.ui.screens.dashboard.HelpFaqScreen
 
 private object AppRoute {
     const val BOOTSTRAP = "bootstrap"
@@ -39,6 +40,8 @@ private object AppRoute {
     const val PRIVACY = "privacy"
     const val CALIBRATION = "calibration"
     const val MAIN = "main"
+    const val RECALIBRATION = "recalibration"
+    const val HELP_FAQ = "help_faq"
 }
 
 @Composable
@@ -151,8 +154,35 @@ fun AppNavigation() {
             )
         }
 
+        composable(AppRoute.RECALIBRATION) {
+            CalibrationScreen(
+                onCalibrationFinished = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
         composable(AppRoute.MAIN) {
-            MainScreen()
+            MainScreen(
+                onRecalibrate = {
+                    navController.navigate(
+                        AppRoute.RECALIBRATION
+                    )
+                },
+                onOpenHelp = {
+                    navController.navigate(
+                        AppRoute.HELP_FAQ
+                    )
+                }
+            )
+        }
+
+        composable(AppRoute.HELP_FAQ) {
+            HelpFaqScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
         }
     }
 }
