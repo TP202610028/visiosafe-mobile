@@ -3,42 +3,9 @@ package com.example.visiosafe.ui.navigation
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import com.example.visiosafe.camera.CalibrationManager
-import com.example.visiosafe.camera.UserSession
-import com.example.visiosafe.data.preferences.AppPreferencesRepository
-import com.example.visiosafe.data.preferences.AppStartupState
-import com.example.visiosafe.ui.screens.calibration.CalibrationScreen
-import com.example.visiosafe.ui.screens.main.MainScreen
-import com.example.visiosafe.ui.screens.onboarding.OnboardingScreen
-import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
-import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
-import kotlinx.coroutines.launch
-import com.example.visiosafe.ui.screens.dashboard.HelpFaqScreen
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import kotlinx.coroutines.delay
-import com.example.visiosafe.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,17 +13,56 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.visiosafe.R
+import com.example.visiosafe.camera.CalibrationManager
+import com.example.visiosafe.camera.UserSession
+import com.example.visiosafe.data.auth.AuthSession
+import com.example.visiosafe.data.preferences.AppPreferencesRepository
+import com.example.visiosafe.data.preferences.AppStartupState
+import com.example.visiosafe.data.repository.AuthResult
+import com.example.visiosafe.data.repository.AuthSessionRepository
+import com.example.visiosafe.ui.screens.auth.LoginScreen
+import com.example.visiosafe.ui.screens.auth.RegisterScreen
+import com.example.visiosafe.ui.screens.calibration.CalibrationScreen
+import com.example.visiosafe.ui.screens.dashboard.HelpFaqScreen
+import com.example.visiosafe.ui.screens.main.MainScreen
+import com.example.visiosafe.ui.screens.onboarding.OnboardingScreen
+import com.example.visiosafe.ui.screens.permissions.PermissionsScreen
+import com.example.visiosafe.ui.screens.privacy.PrivacyScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private object AppRoute {
     const val BOOTSTRAP = "bootstrap"
+    const val LOGIN = "login"
+    const val REGISTER = "register"
     const val ONBOARDING = "onboarding"
     const val PERMISSIONS = "permissions"
     const val PRIVACY = "privacy"
@@ -64,6 +70,19 @@ private object AppRoute {
     const val MAIN = "main"
     const val RECALIBRATION = "recalibration"
     const val HELP_FAQ = "help_faq"
+}
+
+private sealed interface AuthSessionLoadState {
+    object Loading : AuthSessionLoadState
+
+    data class Loaded(
+        val session: AuthSession?
+    ) : AuthSessionLoadState
+}
+
+private enum class AuthBootstrapDecision {
+    CONTINUE,
+    LOGIN_REQUIRED
 }
 
 @Composable
@@ -74,12 +93,39 @@ fun AppNavigation() {
         AppPreferencesRepository(appContext)
     }
 
+    val authSessionRepository = remember(appContext) {
+        AuthSessionRepository(appContext)
+    }
+
     val startupState by appPreferences
         .startupState
         .collectAsState(initial = null)
 
+    val authSessionLoadFlow = remember(
+        authSessionRepository
+    ) {
+        authSessionRepository
+            .session
+            .asLoadState()
+    }
+
+    val authSessionLoadState by authSessionLoadFlow
+        .collectAsState(
+            initial = AuthSessionLoadState.Loading
+        )
+
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+
+    fun navigateToBootstrapAfterAuth() {
+        navController.navigate(AppRoute.BOOTSTRAP) {
+            popUpTo(AppRoute.LOGIN) {
+                inclusive = true
+            }
+
+            launchSingleTop = true
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -88,6 +134,8 @@ fun AppNavigation() {
         composable(AppRoute.BOOTSTRAP) {
             StartupGate(
                 startupState = startupState,
+                authSessionLoadState = authSessionLoadState,
+                authSessionRepository = authSessionRepository,
                 appContext = appContext,
                 onDestinationResolved = { destination ->
                     navController.navigate(destination) {
@@ -101,13 +149,43 @@ fun AppNavigation() {
             )
         }
 
+        composable(AppRoute.LOGIN) {
+            LoginScreen(
+                authSessionRepository = authSessionRepository,
+                onAuthenticated = {
+                    navigateToBootstrapAfterAuth()
+                },
+                onRegister = {
+                    navController.navigate(
+                        AppRoute.REGISTER
+                    ) {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(AppRoute.REGISTER) {
+            RegisterScreen(
+                authSessionRepository = authSessionRepository,
+                onAuthenticated = {
+                    navigateToBootstrapAfterAuth()
+                },
+                onLogin = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
         composable(AppRoute.ONBOARDING) {
             OnboardingScreen(
                 onFinish = {
                     scope.launch {
                         appPreferences.markOnboardingCompleted()
 
-                        navController.navigate(AppRoute.PERMISSIONS) {
+                        navController.navigate(
+                            AppRoute.PERMISSIONS
+                        ) {
                             popUpTo(AppRoute.ONBOARDING) {
                                 inclusive = true
                             }
@@ -124,7 +202,8 @@ fun AppNavigation() {
                         return@PermissionsScreen
                     }
 
-                    val state = startupState ?: return@PermissionsScreen
+                    val state = startupState
+                        ?: return@PermissionsScreen
 
                     val destination = when {
                         !state.privacyAccepted ->
@@ -154,7 +233,9 @@ fun AppNavigation() {
                     scope.launch {
                         appPreferences.acceptPrivacy()
 
-                        navController.navigate(AppRoute.CALIBRATION) {
+                        navController.navigate(
+                            AppRoute.CALIBRATION
+                        ) {
                             popUpTo(AppRoute.PRIVACY) {
                                 inclusive = true
                             }
@@ -212,6 +293,8 @@ fun AppNavigation() {
 @Composable
 private fun StartupGate(
     startupState: AppStartupState?,
+    authSessionLoadState: AuthSessionLoadState,
+    authSessionRepository: AuthSessionRepository,
     appContext: Context,
     onDestinationResolved: (String) -> Unit
 ) {
@@ -219,18 +302,86 @@ private fun StartupGate(
         mutableStateOf(false)
     }
 
+    var authDecision by remember {
+        mutableStateOf<AuthBootstrapDecision?>(null)
+    }
+
     LaunchedEffect(Unit) {
         delay(700L)
         minimumDisplayFinished = true
     }
 
+    LaunchedEffect(authSessionLoadState) {
+        val loadedState = authSessionLoadState
+                as? AuthSessionLoadState.Loaded
+            ?: return@LaunchedEffect
+
+        authDecision = null
+
+        val session = loadedState.session
+
+        authDecision = when {
+            session == null -> {
+                AuthBootstrapDecision.LOGIN_REQUIRED
+            }
+
+            session.hasUsableAccessToken() -> {
+                AuthBootstrapDecision.CONTINUE
+            }
+
+            session.hasUsableRefreshToken() -> {
+                when (
+                    val refreshResult =
+                        authSessionRepository
+                            .refreshCurrentSession()
+                ) {
+                    is AuthResult.Success -> {
+                        AuthBootstrapDecision.CONTINUE
+                    }
+
+                    is AuthResult.Failure -> {
+                        if (refreshResult.statusCode == 401) {
+                            authSessionRepository
+                                .clearLocalSession()
+
+                            AuthBootstrapDecision.LOGIN_REQUIRED
+                        } else {
+                            /*
+                             * El backend puede estar dormido o no
+                             * haber internet. Se permite seguir usando
+                             * el monitoreo local y sincronizar después.
+                             */
+                            AuthBootstrapDecision.CONTINUE
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                authSessionRepository.clearLocalSession()
+
+                AuthBootstrapDecision.LOGIN_REQUIRED
+            }
+        }
+    }
+
     LaunchedEffect(
         startupState,
+        authDecision,
         minimumDisplayFinished
     ) {
-        val state = startupState ?: return@LaunchedEffect
+        val state = startupState
+            ?: return@LaunchedEffect
+
+        val decision = authDecision
+            ?: return@LaunchedEffect
 
         if (!minimumDisplayFinished) {
+            return@LaunchedEffect
+        }
+
+        if (decision == AuthBootstrapDecision.LOGIN_REQUIRED) {
+            onDestinationResolved(AppRoute.LOGIN)
             return@LaunchedEffect
         }
 
@@ -311,6 +462,12 @@ private fun VisioSafeLoadingScreen() {
                 textAlign = TextAlign.Center
             )
         }
+    }
+}
+
+private fun Flow<AuthSession?>.asLoadState(): Flow<AuthSessionLoadState> {
+    return map { session ->
+        AuthSessionLoadState.Loaded(session)
     }
 }
 
