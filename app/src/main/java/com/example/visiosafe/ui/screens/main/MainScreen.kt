@@ -42,10 +42,11 @@ private const val SETTINGS_PAGE = 3
 
 @Composable
 fun MainScreen(
+    accountUserId: Int,
+    accountEmail: String,
     onRecalibrate: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
-    accountEmail: String,
-    onLogout: () -> Unit,
+    onLogout: () -> Unit = {}
 ) {
     val sessionManager = remember {
         SessionManager()
@@ -118,11 +119,24 @@ fun MainScreen(
         .collectAsState(
             initial = null
         )
-    val savedSessions by sessionRepository
-        .observeSessionsWithEvents()
-        .collectAsState(
-            initial = emptyList()
+    LaunchedEffect(accountUserId) {
+        sessionRepository.claimLegacySessionsForUser(
+            ownerUserId = accountUserId
         )
+    }
+
+    val savedSessionsFlow = remember(
+        sessionRepository,
+        accountUserId
+    ) {
+        sessionRepository.observeSessionsWithEvents(
+            ownerUserId = accountUserId
+        )
+    }
+
+    val savedSessions by savedSessionsFlow.collectAsState(
+        initial = emptyList()
+    )
     val homeDashboardData = remember(savedSessions) {
         HomeDashboardCalculator.calculate(
             sessions = savedSessions
@@ -151,6 +165,7 @@ fun MainScreen(
         ) {
             scope.launch {
                 sessionRepository.saveCompletedSession(
+                    ownerUserId = accountUserId,
                     session = completedSession,
                     metrics = completedMetrics
                 )
@@ -355,7 +370,9 @@ fun MainScreen(
                             onOpenHelp = onOpenHelp,
                             onClearHistory = {
                                 scope.launch {
-                                    sessionRepository.clearHistory()
+                                    sessionRepository.clearHistory(
+                                        ownerUserId = accountUserId
+                                    )
 
                                     lastCompletedSession = null
                                     lastSessionMetrics = null

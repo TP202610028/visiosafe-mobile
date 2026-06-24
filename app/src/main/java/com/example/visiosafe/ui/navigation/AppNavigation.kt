@@ -266,34 +266,13 @@ fun AppNavigation() {
         }
 
         composable(AppRoute.MAIN) {
-            val accountEmail = (
+            val activeSession = (
                     authSessionLoadState
                             as? AuthSessionLoadState.Loaded
                     )?.session
-                ?.email
-                .orEmpty()
 
-            MainScreen(
-                accountEmail = accountEmail,
-                onRecalibrate = {
-                    navController.navigate(
-                        AppRoute.RECALIBRATION
-                    )
-                },
-                onOpenHelp = {
-                    navController.navigate(
-                        AppRoute.HELP_FAQ
-                    )
-                },
-                onLogout = {
-                    scope.launch {
-                        /*
-                         * Borra siempre la sesión local. La revocación
-                         * remota se intenta en segundo plano.
-                         */
-                        authSessionRepository.logout()
-                    }
-
+            if (activeSession == null) {
+                LaunchedEffect(Unit) {
                     navController.navigate(AppRoute.LOGIN) {
                         popUpTo(AppRoute.MAIN) {
                             inclusive = true
@@ -302,7 +281,35 @@ fun AppNavigation() {
                         launchSingleTop = true
                     }
                 }
-            )
+            } else {
+                MainScreen(
+                    accountUserId = activeSession.userId,
+                    accountEmail = activeSession.email,
+                    onRecalibrate = {
+                        navController.navigate(
+                            AppRoute.RECALIBRATION
+                        )
+                    },
+                    onOpenHelp = {
+                        navController.navigate(
+                            AppRoute.HELP_FAQ
+                        )
+                    },
+                    onLogout = {
+                        scope.launch {
+                            authSessionRepository.logout()
+                        }
+
+                        navController.navigate(AppRoute.LOGIN) {
+                            popUpTo(AppRoute.MAIN) {
+                                inclusive = true
+                            }
+
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
         }
 
         composable(AppRoute.HELP_FAQ) {
