@@ -266,7 +266,15 @@ fun AppNavigation() {
         }
 
         composable(AppRoute.MAIN) {
+            val accountEmail = (
+                    authSessionLoadState
+                            as? AuthSessionLoadState.Loaded
+                    )?.session
+                ?.email
+                .orEmpty()
+
             MainScreen(
+                accountEmail = accountEmail,
                 onRecalibrate = {
                     navController.navigate(
                         AppRoute.RECALIBRATION
@@ -276,6 +284,23 @@ fun AppNavigation() {
                     navController.navigate(
                         AppRoute.HELP_FAQ
                     )
+                },
+                onLogout = {
+                    scope.launch {
+                        /*
+                         * Borra siempre la sesión local. La revocación
+                         * remota se intenta en segundo plano.
+                         */
+                        authSessionRepository.logout()
+                    }
+
+                    navController.navigate(AppRoute.LOGIN) {
+                        popUpTo(AppRoute.MAIN) {
+                            inclusive = true
+                        }
+
+                        launchSingleTop = true
+                    }
                 }
             )
         }

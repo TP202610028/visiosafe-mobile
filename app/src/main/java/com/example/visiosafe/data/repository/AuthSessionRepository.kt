@@ -117,17 +117,20 @@ class AuthSessionRepository(
     suspend fun logout(): AuthResult<Unit> {
         val currentSession = sessionStore.session.first()
 
+        /*
+         * Se borra primero la sesión local para que el usuario
+         * quede desconectado incluso si Render está dormido,
+         * no hay internet o falla el cierre remoto.
+         */
+        sessionStore.clear()
+
         if (currentSession == null) {
             return AuthResult.Success(Unit)
         }
 
-        val result = authRepository.logout(
+        return authRepository.logout(
             refreshToken = currentSession.refreshToken
         )
-
-        sessionStore.clear()
-
-        return result
     }
 
     private fun buildSession(

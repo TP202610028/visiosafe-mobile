@@ -43,7 +43,9 @@ private const val SETTINGS_PAGE = 3
 @Composable
 fun MainScreen(
     onRecalibrate: () -> Unit = {},
-    onOpenHelp: () -> Unit = {}
+    onOpenHelp: () -> Unit = {},
+    accountEmail: String,
+    onLogout: () -> Unit,
 ) {
     val sessionManager = remember {
         SessionManager()
@@ -334,6 +336,7 @@ fun MainScreen(
                             sessions = savedSessions
                         )
                         3 -> SettingsScreen(
+                            accountEmail = accountEmail,
                             settings = monitoringSettings,
                             calibrationSavedAtEpochMs =
                                 startupState?.calibrationSavedAtEpochMs,
@@ -357,7 +360,8 @@ fun MainScreen(
                                     lastCompletedSession = null
                                     lastSessionMetrics = null
                                 }
-                            }
+                            },
+                            onLogout = onLogout
                         )
                     }
 

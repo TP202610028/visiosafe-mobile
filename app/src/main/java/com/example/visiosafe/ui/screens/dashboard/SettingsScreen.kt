@@ -59,9 +59,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Logout
 
 @Composable
 fun SettingsScreen(
+    accountEmail: String,
     settings: DriverMonitoringSettings,
     calibrationSavedAtEpochMs: Long?,
     isMonitoring: Boolean,
@@ -69,9 +72,13 @@ fun SettingsScreen(
     onVibrationEnabledChanged: (Boolean) -> Unit,
     onRecalibrate: () -> Unit,
     onOpenHelp: () -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onLogout: () -> Unit
 ) {
     var showClearHistoryDialog by remember {
+        mutableStateOf(false)
+    }
+    var showLogoutDialog by remember {
         mutableStateOf(false)
     }
 
@@ -100,6 +107,18 @@ fun SettingsScreen(
         )
 
         Spacer(Modifier.height(26.dp))
+
+        SettingsSectionTitle("CUENTA")
+
+        Spacer(Modifier.height(12.dp))
+
+        AccountCard(
+            accountEmail = accountEmail,
+            isMonitoring = isMonitoring,
+            onLogout = {
+                showLogoutDialog = true
+            }
+        )
 
         Spacer(Modifier.height(24.dp))
 
@@ -212,6 +231,142 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showLogoutDialog = false
+            },
+            containerColor = Color(0xFF11192B),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFB6BDD2),
+            title = {
+                Text("¿Cerrar sesión?")
+            },
+            text = {
+                Text(
+                    "Se eliminará la sesión guardada en este dispositivo. " +
+                            "Podrás volver a iniciar sesión cuando lo necesites."
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF4D5E),
+                        contentColor = Color.Black
+                    ),
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    }
+                ) {
+                    Text(
+                        text = "Cerrar sesión",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        showLogoutDialog = false
+                    }
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AccountCard(
+    accountEmail: String,
+    isMonitoring: Boolean,
+    onLogout: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF11192B)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsIcon(
+                    icon = Icons.Outlined.AccountCircle,
+                    color = Color(0xFF00C8FF)
+                )
+
+                Spacer(Modifier.width(14.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Sesión activa",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = accountEmail.ifBlank {
+                            "Cuenta de VisioSafe"
+                        },
+                        color = Color(0xFF7F8AA8),
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            if (isMonitoring) {
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = "Finaliza el turno antes de cerrar sesión.",
+                    color = Color(0xFFFFC107),
+                    fontSize = 13.sp
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            OutlinedButton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                enabled = !isMonitoring,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = Color(0xFFFF4D5E).copy(alpha = 0.45f)
+                ),
+                onClick = onLogout
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Logout,
+                    contentDescription = null,
+                    tint = Color(0xFFFF4D5E)
+                )
+
+                Spacer(Modifier.width(10.dp))
+
+                Text(
+                    text = "Cerrar sesión",
+                    color = Color(0xFFFF4D5E),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
