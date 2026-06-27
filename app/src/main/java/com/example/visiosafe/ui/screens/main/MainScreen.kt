@@ -34,6 +34,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.visiosafe.data.repository.AuthSessionRepository
+import com.example.visiosafe.data.repository.SessionSyncRepository
 
 private const val HOME_PAGE = 0
 private const val MONITOR_PAGE = 1
@@ -105,6 +107,19 @@ fun MainScreen(
                 .drivingSessionDao()
         )
     }
+    val authSessionRepository = remember(appContext) {
+        AuthSessionRepository(appContext)
+    }
+
+    val sessionSyncRepository = remember(
+        sessionRepository,
+        authSessionRepository
+    ) {
+        SessionSyncRepository(
+            sessionRepository = sessionRepository,
+            authSessionRepository = authSessionRepository
+        )
+    }
     val appPreferences = remember(appContext) {
         AppPreferencesRepository(appContext)
     }
@@ -137,6 +152,13 @@ fun MainScreen(
     val savedSessions by savedSessionsFlow.collectAsState(
         initial = emptyList()
     )
+
+    LaunchedEffect(accountUserId) {
+        sessionSyncRepository.syncPendingSessions(
+            ownerUserId = accountUserId
+        )
+    }
+
     val homeDashboardData = remember(savedSessions) {
         HomeDashboardCalculator.calculate(
             sessions = savedSessions
@@ -168,6 +190,10 @@ fun MainScreen(
                     ownerUserId = accountUserId,
                     session = completedSession,
                     metrics = completedMetrics
+                )
+
+                sessionSyncRepository.syncPendingSessions(
+                    ownerUserId = accountUserId
                 )
             }
         }

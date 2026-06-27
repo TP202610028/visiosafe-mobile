@@ -114,6 +114,46 @@ class AuthSessionRepository(
         return AuthResult.Success(refreshedSession)
     }
 
+    suspend fun getValidAccessToken(): AuthResult<String> {
+        val currentSession = sessionStore.session.first()
+
+        if (currentSession == null) {
+            return AuthResult.Failure(
+                message = "No hay una sesión activa.",
+                statusCode = 401
+            )
+        }
+
+        if (currentSession.hasUsableAccessToken()) {
+            return AuthResult.Success(
+                currentSession.accessToken
+            )
+        }
+
+        if (!currentSession.hasUsableRefreshToken()) {
+            sessionStore.clear()
+
+            return AuthResult.Failure(
+                message = "Tu sesión venció. Inicia sesión nuevamente.",
+                statusCode = 401
+            )
+        }
+
+        return when (
+            val refreshResult = refreshCurrentSession()
+        ) {
+            is AuthResult.Success -> {
+                AuthResult.Success(
+                    refreshResult.data.accessToken
+                )
+            }
+
+            is AuthResult.Failure -> {
+                refreshResult
+            }
+        }
+    }
+
     suspend fun logout(): AuthResult<Unit> {
         val currentSession = sessionStore.session.first()
 

@@ -8,6 +8,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
+import com.example.visiosafe.data.remote.sync.SyncApi
 
 object ApiClient {
 
@@ -40,5 +41,9 @@ object ApiClient {
 
     val authApi: AuthApi by lazy {
         retrofit.create(AuthApi::class.java)
+    }
+
+    val syncApi: SyncApi by lazy {
+        retrofit.create(SyncApi::class.java)
     }
 }
