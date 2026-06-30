@@ -56,10 +56,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import java.util.Calendar
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 
 @Composable
 fun HistoryScreen(
-    sessions: List<SessionWithEvents>
+    sessions: List<SessionWithEvents>,
+    onDeleteSession: (String) -> Unit
 ) {
     var selectedPeriod by remember {
         mutableStateOf(HistoryPeriod.TODAY)
@@ -67,6 +74,10 @@ fun HistoryScreen(
 
     var selectedFilter by remember {
         mutableStateOf(HistoryFilter.ALL)
+    }
+
+    var sessionPendingDeletion by remember {
+        mutableStateOf<SessionWithEvents?>(null)
     }
 
     val sessionsInPeriod = remember(
@@ -116,6 +127,68 @@ fun HistoryScreen(
                 )
             )
     ) {
+        val sessionToDelete = sessionPendingDeletion
+
+        if (sessionToDelete != null) {
+            val session = sessionToDelete.session
+
+            AlertDialog(
+                onDismissRequest = {
+                    sessionPendingDeletion = null
+                },
+                containerColor = Color(0xFF11192B),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFB6BDD2),
+                title = {
+                    Text("¿Eliminar monitoreo?")
+                },
+                text = {
+                    Text(
+                        text =
+                            "Se eliminará el monitoreo del ${
+                                formatHistoryDate(
+                                    session.startedAtEpochMs
+                                )
+                            } (${formatSessionDuration(
+                                session.totalDurationMs
+                            )}).\n\n" +
+                                    "Dejará de estar disponible en este dispositivo " +
+                                    "y en tu historial sincronizado. Si no hay Internet, " +
+                                    "se ocultará ahora y se eliminará cuando vuelva la conexión."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFF4D5E),
+                            contentColor = Color.Black
+                        ),
+                        onClick = {
+                            onDeleteSession(
+                                session.sessionId
+                            )
+
+                            sessionPendingDeletion = null
+                        }
+                    ) {
+                        Text(
+                            text = "Eliminar",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = {
+                            sessionPendingDeletion = null
+                        }
+                    ) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
+
         HistoryFixedHeader(
             sessions = visibleSessions,
             selectedPeriod = selectedPeriod,
@@ -175,7 +248,10 @@ fun HistoryScreen(
                             }
                         ) { sessionWithEvents ->
                             HistorySessionCard(
-                                sessionWithEvents
+                                sessionWithEvents = sessionWithEvents,
+                                onDelete = {
+                                    sessionPendingDeletion = sessionWithEvents
+                                }
                             )
                         }
                     }
@@ -517,7 +593,8 @@ private fun HistoryTotalItem(
 
 @Composable
 private fun HistorySessionCard(
-    sessionWithEvents: SessionWithEvents
+    sessionWithEvents: SessionWithEvents,
+    onDelete: () -> Unit
 ) {
     val session = sessionWithEvents.session
     val events = sessionWithEvents.events
@@ -552,14 +629,12 @@ private fun HistorySessionCard(
             modifier = Modifier.padding(18.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(
-                        rememberScrollState()
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
                         text = formatHistoryDate(
                             session.startedAtEpochMs
@@ -580,12 +655,28 @@ private fun HistorySessionCard(
                     )
                 }
 
-                Text(
-                    text = "${session.safetyScore}%",
-                    color = scoreColor,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(
+                    horizontalAlignment = Alignment.End
+                ) {
+                    IconButton(
+                        onClick = onDelete
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Eliminar monitoreo",
+                            tint = Color(0xFFFF6675)
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = "${session.safetyScore}%",
+                        color = scoreColor,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Spacer(Modifier.height(16.dp))
