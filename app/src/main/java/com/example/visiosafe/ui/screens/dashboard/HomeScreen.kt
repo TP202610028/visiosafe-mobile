@@ -32,6 +32,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     isMonitoring: Boolean,
+    isPaused: Boolean,
     turnStartedAtMillis: Long?,
     dashboardData: HomeDashboardData,
     onStartTurn: () -> Unit
@@ -74,6 +75,7 @@ fun HomeScreen(
 
         SystemStatusCard(
             isMonitoring = isMonitoring,
+            isPaused = isPaused,
             turnStartedAtMillis = turnStartedAtMillis,
             onStartTurn = onStartTurn
         )
@@ -174,39 +176,50 @@ fun HomeScreen(
 @Composable
 fun SystemStatusCard(
     isMonitoring: Boolean,
+    isPaused: Boolean,
     turnStartedAtMillis: Long?,
     onStartTurn: () -> Unit
 ) {
-    val title =
-        if (isMonitoring)
-            "MONITOREO ACTIVO"
-        else
-            "SISTEMA LISTO"
-    val statusText =
-        if (isMonitoring)
-            "ACTIVO"
-        else
-            "INACTIVO"
-    val statusColor =
-        if (isMonitoring)
-            Color(0xFF00E676)
-        else
-            Color(0xFF7F8AA8)
-    val description =
-        if (isMonitoring)
+    val title = when {
+        isPaused -> "MONITOREO PAUSADO"
+        isMonitoring -> "MONITOREO ACTIVO"
+        else -> "SISTEMA LISTO"
+    }
+
+    val statusText = when {
+        isPaused -> "PAUSADO"
+        isMonitoring -> "ACTIVO"
+        else -> "INACTIVO"
+    }
+
+    val statusColor = when {
+        isPaused -> Color(0xFFFFC107)
+        isMonitoring -> Color(0xFF00E676)
+        else -> Color(0xFF7F8AA8)
+    }
+
+    val description = when {
+        isPaused ->
+            "El turno está pausado. La cámara, las alertas y el puntaje están detenidos."
+
+        isMonitoring ->
             "El sistema está monitoreando el estado del conductor en tiempo real."
-        else
+
+        else ->
             "Todos los sistemas operativos. Inicie el monitoreo para comenzar su turno."
-    val buttonText =
-        if (isMonitoring)
-            "Ver Monitoreo"
-        else
-            "Iniciar Turno"
-    val buttonColor =
-        if (isMonitoring)
-            Color(0xFF00E676)
-        else
-            Color(0xFF00C8FF)
+    }
+
+    val buttonText = when {
+        isPaused -> "Volver al monitor"
+        isMonitoring -> "Ver monitoreo"
+        else -> "Iniciar turno"
+    }
+
+    val buttonColor = when {
+        isPaused -> Color(0xFFFFC107)
+        isMonitoring -> Color(0xFF00E676)
+        else -> Color(0xFF00C8FF)
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()

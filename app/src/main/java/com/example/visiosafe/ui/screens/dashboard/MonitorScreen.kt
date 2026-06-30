@@ -44,11 +44,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import com.example.visiosafe.dms.DriverAlertFeedbackManager
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.outlined.Pause
+
+private enum class MonitorVerificationAction {
+    START,
+    RESUME
+}
 
 @Composable
 fun MonitorScreen(
     isMonitoring: Boolean,
-    turnStartedAtMillis: Long?,
+    isPaused: Boolean,
+    effectiveDurationMs: Long,
     startVerificationRequest: Boolean,
     onVerificationRequestHandled: () -> Unit,
     soundEnabled: Boolean,
@@ -56,50 +63,81 @@ fun MonitorScreen(
     onDriverStatusChanged: (DriverStatus) -> Unit,
     onAlertAcknowledged: (DriverStatus) -> Unit,
     onStartMonitoring: () -> Unit,
+    onPauseMonitoring: () -> Unit,
+    onResumeMonitoring: () -> Unit,
     onEndMonitoring: () -> Unit
 ) {
-    var isCheckingMount by remember {
-        mutableStateOf(false)
+    var verificationAction by remember {
+        mutableStateOf<MonitorVerificationAction?>(null)
     }
 
     LaunchedEffect(
         startVerificationRequest,
         isMonitoring
     ) {
-        if (startVerificationRequest && !isMonitoring) {
-            isCheckingMount = true
+        if (
+            startVerificationRequest &&
+            !isMonitoring
+        ) {
+            verificationAction =
+                MonitorVerificationAction.START
+
             onVerificationRequestHandled()
         }
     }
 
     when {
-        isMonitoring -> {
-            ActiveMonitorView(
-                turnStartedAtMillis = turnStartedAtMillis,
-                soundEnabled = soundEnabled,
-                vibrationEnabled = vibrationEnabled,
-                onDriverStatusChanged = onDriverStatusChanged,
-                onAlertAcknowledged = onAlertAcknowledged,
+        verificationAction != null -> {
+            MountVerificationView(
+                onVerified = {
+                    val action = verificationAction
+
+                    verificationAction = null
+
+                    when (action) {
+                        MonitorVerificationAction.START ->
+                            onStartMonitoring()
+
+                        MonitorVerificationAction.RESUME ->
+                            onResumeMonitoring()
+
+                        null -> Unit
+                    }
+                },
+                onCancel = {
+                    verificationAction = null
+                }
+            )
+        }
+
+        isMonitoring && isPaused -> {
+            PausedMonitorView(
+                effectiveDurationMs = effectiveDurationMs,
+                onResumeRequested = {
+                    verificationAction =
+                        MonitorVerificationAction.RESUME
+                },
                 onEndMonitoring = onEndMonitoring
             )
         }
 
-        isCheckingMount -> {
-            MountVerificationView(
-                onVerified = {
-                    isCheckingMount = false
-                    onStartMonitoring()
-                },
-                onCancel = {
-                    isCheckingMount = false
-                }
+        isMonitoring -> {
+            ActiveMonitorView(
+                effectiveDurationMs = effectiveDurationMs,
+                soundEnabled = soundEnabled,
+                vibrationEnabled = vibrationEnabled,
+                onDriverStatusChanged = onDriverStatusChanged,
+                onAlertAcknowledged = onAlertAcknowledged,
+                onPauseMonitoring = onPauseMonitoring,
+                onEndMonitoring = onEndMonitoring
             )
         }
 
         else -> {
             InactiveMonitorView(
                 onStartMonitoring = {
-                    isCheckingMount = true
+                    verificationAction =
+                        MonitorVerificationAction.START
                 }
             )
         }
@@ -201,11 +239,12 @@ fun InactiveMonitorView(
 
 @Composable
 fun ActiveMonitorView(
-    turnStartedAtMillis: Long?,
+    effectiveDurationMs: Long,
     soundEnabled: Boolean,
     vibrationEnabled: Boolean,
     onDriverStatusChanged: (DriverStatus) -> Unit,
     onAlertAcknowledged: (DriverStatus) -> Unit,
+    onPauseMonitoring: () -> Unit,
     onEndMonitoring: () -> Unit
 ) {
     val evaluator = remember {
@@ -265,21 +304,7 @@ fun ActiveMonitorView(
     var headDeviationDegrees by remember {
         mutableFloatStateOf(0f)
     }
-    var elapsedSeconds by remember(turnStartedAtMillis) {
-        mutableLongStateOf(0L)
-    }
 
-    LaunchedEffect(turnStartedAtMillis) {
-        val startedAt = turnStartedAtMillis ?: return@LaunchedEffect
-
-        while (true) {
-            elapsedSeconds = (
-                    (SystemClock.elapsedRealtime() - startedAt) / 1_000L
-                    ).coerceAtLeast(0L)
-
-            delay(1_000L)
-        }
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -362,7 +387,7 @@ fun ActiveMonitorView(
                     )
                 ) {
                     Text(
-                        text = formatMonitorDuration(elapsedSeconds),
+                        text = formatMonitorDuration(effectiveDurationMs / 1_000L),
                         color = Color(0xFF00C8FF),
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -433,34 +458,61 @@ fun ActiveMonitorView(
                     Modifier.height(10.dp)
                 )
 
-                Button(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF3B47).copy(alpha = 0.85f),
-                        contentColor = Color.White
-                    ),
-                    onClick = {
-                        onEndMonitoring()
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    OutlinedButton(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(60.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            Color(0xFFFFC107).copy(alpha = 0.75f)
+                        ),
+                        onClick = onPauseMonitoring
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Pause,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC107)
+                        )
 
-                    Icon(
-                        imageVector = Icons.Default.Stop,
-                        contentDescription = null
-                    )
+                        Spacer(Modifier.width(8.dp))
 
-                    Spacer(
-                        Modifier.width(10.dp)
-                    )
+                        Text(
+                            text = "Pausar",
+                            color = Color(0xFFFFC107),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
-                    Text(
-                        text = "Finalizar Turno",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Button(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(60.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor =
+                                Color(0xFFFF3B47).copy(alpha = 0.85f),
+                            contentColor = Color.White
+                        ),
+                        onClick = onEndMonitoring
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Stop,
+                            contentDescription = null
+                        )
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Text(
+                            text = "Finalizar",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -476,6 +528,146 @@ fun ActiveMonitorView(
                     activeAlert = null
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun PausedMonitorView(
+    effectiveDurationMs: Long,
+    onResumeRequested: () -> Unit,
+    onEndMonitoring: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(18.dp)
+    ) {
+        StatusBadge(
+            modifier = Modifier.align(Alignment.TopEnd),
+            text = "PAUSADO",
+            color = Color(0xFFFFC107)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Pause,
+                contentDescription = null,
+                tint = Color(0xFFFFC107),
+                modifier = Modifier.size(64.dp)
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = "Turno pausado",
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "La cámara, las alertas y el puntaje están detenidos.",
+                color = Color(0xFFB6BDD2),
+                fontSize = 16.sp
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = Color(0xFF061B25),
+                border = BorderStroke(
+                    1.dp,
+                    Color(0xFFFFC107).copy(alpha = 0.6f)
+                )
+            ) {
+                Text(
+                    text = formatMonitorDuration(
+                        effectiveDurationMs / 1_000L
+                    ),
+                    color = Color(0xFFFFC107),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    modifier = Modifier.padding(
+                        horizontal = 18.dp,
+                        vertical = 8.dp
+                    )
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = "Al reanudar se validará nuevamente tu posición frente a la cámara.",
+                color = Color(0xFF7F8AA8),
+                fontSize = 14.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF00C8FF),
+                    contentColor = Color.Black
+                ),
+                onClick = onResumeRequested
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PlayArrow,
+                    contentDescription = null
+                )
+
+                Spacer(Modifier.width(10.dp))
+
+                Text(
+                    text = "Reanudar monitoreo",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            OutlinedButton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(
+                    1.dp,
+                    Color(0xFFFF6675).copy(alpha = 0.8f)
+                ),
+                onClick = onEndMonitoring
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Stop,
+                    contentDescription = null,
+                    tint = Color(0xFFFF6675)
+                )
+
+                Spacer(Modifier.width(10.dp))
+
+                Text(
+                    text = "Finalizar turno",
+                    color = Color(0xFFFF6675),
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

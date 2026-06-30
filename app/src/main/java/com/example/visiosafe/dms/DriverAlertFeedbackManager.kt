@@ -4,9 +4,14 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+
+private const val CRITICAL_ALERT_CYCLE_MS = 1_800L
+private const val CRITICAL_TONE_DURATION_MS = 700
 
 class DriverAlertFeedbackManager(
     context: Context
@@ -30,6 +35,24 @@ class DriverAlertFeedbackManager(
         AudioManager.STREAM_ALARM,
         90
     )
+
+    private val feedbackHandler = Handler(
+        Looper.getMainLooper()
+    )
+
+    private val criticalToneLoop = object : Runnable {
+        override fun run() {
+            toneGenerator.startTone(
+                ToneGenerator.TONE_PROP_BEEP,
+                CRITICAL_TONE_DURATION_MS
+            )
+
+            feedbackHandler.postDelayed(
+                this,
+                CRITICAL_ALERT_CYCLE_MS
+            )
+        }
+    }
 
     fun trigger(
         status: DriverStatus,
@@ -65,10 +88,12 @@ class DriverAlertFeedbackManager(
             DriverStatus.MICROSLEEP -> {
                 AlertFeedback(
                     vibrationPattern = longArrayOf(
-                        0, 300, 90, 300,
-                        90, 300, 90, 300
+                        0, 280, 120, 280,
+                        120, 280, 720
                     ),
-                    toneDurationMs = 900
+                    toneDurationMs = CRITICAL_TONE_DURATION_MS,
+                    repeatVibration = true,
+                    repeatSound = true
                 )
             }
         }
@@ -76,18 +101,29 @@ class DriverAlertFeedbackManager(
         feedback ?: return
 
         if (vibrationEnabled) {
-            vibrate(feedback.vibrationPattern)
+            vibrate(
+                pattern = feedback.vibrationPattern,
+                repeat = feedback.repeatVibration
+            )
         }
 
         if (soundEnabled) {
-            toneGenerator.startTone(
-                ToneGenerator.TONE_PROP_BEEP,
-                feedback.toneDurationMs
-            )
+            if (feedback.repeatSound) {
+                startCriticalToneLoop()
+            } else {
+                toneGenerator.startTone(
+                    ToneGenerator.TONE_PROP_BEEP,
+                    feedback.toneDurationMs
+                )
+            }
         }
     }
 
     fun cancel() {
+        feedbackHandler.removeCallbacks(
+            criticalToneLoop
+        )
+
         vibrator?.cancel()
         toneGenerator.stopTone()
     }
@@ -97,8 +133,21 @@ class DriverAlertFeedbackManager(
         toneGenerator.release()
     }
 
+    private fun startCriticalToneLoop() {
+        toneGenerator.startTone(
+            ToneGenerator.TONE_PROP_BEEP,
+            CRITICAL_TONE_DURATION_MS
+        )
+
+        feedbackHandler.postDelayed(
+            criticalToneLoop,
+            CRITICAL_ALERT_CYCLE_MS
+        )
+    }
+
     private fun vibrate(
-        pattern: LongArray
+        pattern: LongArray,
+        repeat: Boolean
     ) {
         val deviceVibrator = vibrator ?: return
 
@@ -106,16 +155,20 @@ class DriverAlertFeedbackManager(
             return
         }
 
+        val repeatIndex = if (repeat) 0 else -1
+
         deviceVibrator.vibrate(
             VibrationEffect.createWaveform(
                 pattern,
-                -1
+                repeatIndex
             )
         )
     }
 
     private data class AlertFeedback(
         val vibrationPattern: LongArray,
-        val toneDurationMs: Int
+        val toneDurationMs: Int,
+        val repeatVibration: Boolean = false,
+        val repeatSound: Boolean = false
     )
 }

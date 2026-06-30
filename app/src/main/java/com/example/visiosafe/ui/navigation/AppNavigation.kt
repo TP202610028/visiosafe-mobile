@@ -58,11 +58,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import android.net.Uri
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.example.visiosafe.ui.screens.auth.ForgotPasswordScreen
+import com.example.visiosafe.ui.screens.auth.ResetPasswordScreen
+import com.example.visiosafe.ui.screens.auth.VerifyEmailScreen
 
 private object AppRoute {
     const val BOOTSTRAP = "bootstrap"
     const val LOGIN = "login"
     const val REGISTER = "register"
+
+    const val VERIFY_EMAIL = "verify_email"
+    const val FORGOT_PASSWORD = "forgot_password"
+    const val RESET_PASSWORD = "reset_password"
+
+    const val EMAIL_ARGUMENT = "email"
+
     const val ONBOARDING = "onboarding"
     const val PERMISSIONS = "permissions"
     const val PRIVACY = "privacy"
@@ -70,6 +83,18 @@ private object AppRoute {
     const val MAIN = "main"
     const val RECALIBRATION = "recalibration"
     const val HELP_FAQ = "help_faq"
+
+    fun verifyEmailRoute(
+        email: String
+    ): String {
+        return "$VERIFY_EMAIL/${Uri.encode(email)}"
+    }
+
+    fun resetPasswordRoute(
+        email: String
+    ): String {
+        return "$RESET_PASSWORD/${Uri.encode(email)}"
+    }
 }
 
 private sealed interface AuthSessionLoadState {
@@ -161,6 +186,13 @@ fun AppNavigation() {
                     ) {
                         launchSingleTop = true
                     }
+                },
+                onForgotPassword = {
+                    navController.navigate(
+                        AppRoute.FORGOT_PASSWORD
+                    ) {
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -168,10 +200,90 @@ fun AppNavigation() {
         composable(AppRoute.REGISTER) {
             RegisterScreen(
                 authSessionRepository = authSessionRepository,
+                onVerificationRequired = { email ->
+                    navController.navigate(
+                        AppRoute.verifyEmailRoute(email)
+                    ) {
+                        launchSingleTop = true
+                    }
+                },
+                onLogin = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(
+            route = "${AppRoute.VERIFY_EMAIL}/{${AppRoute.EMAIL_ARGUMENT}}",
+            arguments = listOf(
+                navArgument(AppRoute.EMAIL_ARGUMENT) {
+                    type = NavType.StringType
+                }
+            )
+        ) { backStackEntry ->
+            val email = Uri.decode(
+                backStackEntry
+                    .arguments
+                    ?.getString(AppRoute.EMAIL_ARGUMENT)
+                    .orEmpty()
+            )
+
+            VerifyEmailScreen(
+                email = email,
+                authSessionRepository = authSessionRepository,
                 onAuthenticated = {
                     navigateToBootstrapAfterAuth()
                 },
-                onLogin = {
+                onUseAnotherEmail = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(AppRoute.FORGOT_PASSWORD) {
+            ForgotPasswordScreen(
+                authSessionRepository = authSessionRepository,
+                onResetCodeRequested = { email ->
+                    navController.navigate(
+                        AppRoute.resetPasswordRoute(email)
+                    ) {
+                        launchSingleTop = true
+                    }
+                },
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(
+            route = "${AppRoute.RESET_PASSWORD}/{${AppRoute.EMAIL_ARGUMENT}}",
+            arguments = listOf(
+                navArgument(AppRoute.EMAIL_ARGUMENT) {
+                    type = NavType.StringType
+                }
+            )
+        ) { backStackEntry ->
+            val email = Uri.decode(
+                backStackEntry
+                    .arguments
+                    ?.getString(AppRoute.EMAIL_ARGUMENT)
+                    .orEmpty()
+            )
+
+            ResetPasswordScreen(
+                email = email,
+                authSessionRepository = authSessionRepository,
+                onPasswordReset = {
+                    navController.navigate(AppRoute.LOGIN) {
+                        popUpTo(AppRoute.LOGIN) {
+                            inclusive = false
+                        }
+
+                        launchSingleTop = true
+                    }
+                },
+                onBack = {
                     navController.popBackStack()
                 }
             )

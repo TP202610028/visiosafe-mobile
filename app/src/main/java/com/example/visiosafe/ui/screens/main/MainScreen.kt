@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.visiosafe.data.repository.AuthSessionRepository
 import com.example.visiosafe.data.repository.SessionSyncRepository
+import kotlinx.coroutines.delay
 
 private const val HOME_PAGE = 0
 private const val MONITOR_PAGE = 1
@@ -68,6 +69,12 @@ fun MainScreen(
     var isMonitoring by remember {
         mutableStateOf(false)
     }
+    var isPaused by remember {
+        mutableStateOf(false)
+    }
+    var effectiveDurationMs by remember {
+        mutableLongStateOf(0L)
+    }
     var startVerificationRequested by remember {
         mutableStateOf(false)
     }
@@ -81,22 +88,47 @@ fun MainScreen(
         mutableStateOf(false)
     }
     BackHandler(
-        enabled = isMonitoring && !showFinishTurnDialog
+        enabled = isMonitoring &&
+                !isPaused &&
+                !showFinishTurnDialog
     ) {
         showFinishTurnDialog = true
     }
+
     LaunchedEffect(
         isMonitoring,
+        isPaused,
         pagerState.currentPage
     ) {
         if (
             isMonitoring &&
+            !isPaused &&
             pagerState.currentPage != MONITOR_PAGE
         ) {
             pagerState.scrollToPage(MONITOR_PAGE)
         }
     }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(
+        isMonitoring,
+        isPaused
+    ) {
+        if (!isMonitoring) {
+            effectiveDurationMs = 0L
+            return@LaunchedEffect
+        }
+
+        effectiveDurationMs =
+            sessionManager.currentEffectiveDurationMs()
+
+        while (!isPaused) {
+            delay(1_000L)
+
+            effectiveDurationMs =
+                sessionManager.currentEffectiveDurationMs()
+        }
+    }
 
     val appContext = LocalContext.current.applicationContext
 
@@ -166,13 +198,52 @@ fun MainScreen(
     }
 
     fun startTurn() {
-        isMonitoring = true
-        turnStartedAtMillis = SystemClock.elapsedRealtime()
         sessionManager.startSession()
+
         currentSession = sessionManager.snapshot()
+        effectiveDurationMs =
+            sessionManager.currentEffectiveDurationMs()
+
+        isPaused = false
+        isMonitoring = true
+
+        turnStartedAtMillis =
+            SystemClock.elapsedRealtime()
     }
+
+    fun pauseTurn() {
+        val paused = sessionManager.pauseSession()
+
+        if (!paused) {
+            return
+        }
+
+        currentSession = sessionManager.snapshot()
+
+        effectiveDurationMs =
+            sessionManager.currentEffectiveDurationMs()
+
+        isPaused = true
+    }
+
+    fun resumeTurn() {
+        val resumed = sessionManager.resumeSession()
+
+        if (!resumed) {
+            return
+        }
+
+        currentSession = sessionManager.snapshot()
+
+        effectiveDurationMs =
+            sessionManager.currentEffectiveDurationMs()
+
+        isPaused = false
+    }
+
     fun endTurn() {
         val completedSession = sessionManager.endSession()
+
         val completedMetrics =
             completedSession?.let { session ->
                 SessionMetricsCalculator.calculate(session)
@@ -200,8 +271,12 @@ fun MainScreen(
 
         currentSession = null
         isMonitoring = false
+        isPaused = false
+
+        effectiveDurationMs = 0L
         turnStartedAtMillis = null
         startVerificationRequested = false
+
         showTurnSummary = completedMetrics != null
     }
     if (showFinishTurnDialog) {
@@ -276,7 +351,12 @@ fun MainScreen(
                             else -> ""
                         }
                         val navigationEnabled =
-                            !isMonitoring || index == MONITOR_PAGE
+                            !isMonitoring ||
+                                    index == MONITOR_PAGE ||
+                                    (
+                                            isPaused &&
+                                                    index != SETTINGS_PAGE
+                                            )
 
                         NavigationBarItem(
                             selected = pagerState.currentPage == index,
@@ -321,12 +401,13 @@ fun MainScreen(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = !isMonitoring
+                    userScrollEnabled = !isMonitoring || isPaused
                 ) { page ->
 
                     when (page) {
                         0 -> HomeScreen(
                             isMonitoring = isMonitoring,
+                            isPaused = isPaused,
                             turnStartedAtMillis = turnStartedAtMillis,
                             dashboardData = homeDashboardData,
                             onStartTurn = {
@@ -341,7 +422,8 @@ fun MainScreen(
                         )
                         1 -> MonitorScreen(
                             isMonitoring = isMonitoring,
-                            turnStartedAtMillis = turnStartedAtMillis,
+                            isPaused = isPaused,
+                            effectiveDurationMs = effectiveDurationMs,
                             startVerificationRequest = startVerificationRequested,
                             onVerificationRequestHandled = {
                                 startVerificationRequested = false
@@ -349,7 +431,6 @@ fun MainScreen(
                             soundEnabled = monitoringSettings.soundEnabled,
                             vibrationEnabled = monitoringSettings.vibrationEnabled,
                             onDriverStatusChanged = { status ->
-
                                 val sessionChanged =
                                     sessionManager.updateDriverStatus(status)
 
@@ -358,7 +439,6 @@ fun MainScreen(
                                 }
                             },
                             onAlertAcknowledged = { status ->
-
                                 val sessionChanged =
                                     sessionManager.acknowledgeActiveEvent(status)
 
@@ -368,6 +448,12 @@ fun MainScreen(
                             },
                             onStartMonitoring = {
                                 startTurn()
+                            },
+                            onPauseMonitoring = {
+                                pauseTurn()
+                            },
+                            onResumeMonitoring = {
+                                resumeTurn()
                             },
                             onEndMonitoring = {
                                 endTurn()

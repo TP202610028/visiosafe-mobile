@@ -10,9 +10,13 @@ object SessionMetricsCalculator {
     ): SessionMetrics {
 
         val durationMs =
-            ((session.endedAtEpochMs ?: System.currentTimeMillis()) -
-                    session.startedAtEpochMs)
-                .coerceAtLeast(0L)
+            session.effectiveDurationMs
+                ?: (
+                        (
+                                session.endedAtEpochMs
+                                    ?: System.currentTimeMillis()
+                                ) - session.startedAtEpochMs
+                        ).coerceAtLeast(0L)
 
         val events = session.events
 
