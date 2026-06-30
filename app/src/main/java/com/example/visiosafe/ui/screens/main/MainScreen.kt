@@ -460,7 +460,22 @@ fun MainScreen(
                             }
                         )
                         2 -> HistoryScreen(
-                            sessions = savedSessions
+                            sessions = savedSessions,
+                            onDeleteSession = { sessionId ->
+                                scope.launch {
+                                    val markedForDeletion =
+                                        sessionRepository.markSessionForDeletion(
+                                            ownerUserId = accountUserId,
+                                            sessionId = sessionId
+                                        )
+
+                                    if (markedForDeletion) {
+                                        sessionSyncRepository.syncPendingSessions(
+                                            ownerUserId = accountUserId
+                                        )
+                                    }
+                                }
+                            }
                         )
                         3 -> SettingsScreen(
                             accountEmail = accountEmail,
@@ -480,16 +495,6 @@ fun MainScreen(
                             },
                             onRecalibrate = onRecalibrate,
                             onOpenHelp = onOpenHelp,
-                            onClearHistory = {
-                                scope.launch {
-                                    sessionRepository.clearHistory(
-                                        ownerUserId = accountUserId
-                                    )
-
-                                    lastCompletedSession = null
-                                    lastSessionMetrics = null
-                                }
-                            },
                             onLogout = onLogout
                         )
                     }

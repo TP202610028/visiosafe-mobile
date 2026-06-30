@@ -110,6 +110,38 @@ class SessionRepository(
         )
     }
 
+    suspend fun getSessionIdsPendingDeletion(
+        ownerUserId: Int
+    ): List<String> {
+        return dao.getSessionIdsPendingDeletion(
+            ownerUserId = ownerUserId
+        )
+    }
+
+    suspend fun markSessionForDeletion(
+        ownerUserId: Int,
+        sessionId: String
+    ): Boolean {
+        require(ownerUserId > 0)
+
+        return dao.markSessionForDeletion(
+            ownerUserId = ownerUserId,
+            sessionId = sessionId
+        ) > 0
+    }
+
+    suspend fun deleteSessionPermanently(
+        ownerUserId: Int,
+        sessionId: String
+    ): Boolean {
+        require(ownerUserId > 0)
+
+        return dao.deleteSessionForUser(
+            ownerUserId = ownerUserId,
+            sessionId = sessionId
+        ) > 0
+    }
+
     suspend fun markSessionsAsSynced(
         ownerUserId: Int,
         sessionIds: List<String>,
@@ -123,14 +155,6 @@ class SessionRepository(
             ownerUserId = ownerUserId,
             sessionIds = sessionIds,
             syncedAtEpochMs = syncedAtEpochMs
-        )
-    }
-
-    suspend fun clearHistory(
-        ownerUserId: Int
-    ) {
-        dao.clearSessionsForUser(
-            ownerUserId = ownerUserId
         )
     }
 }

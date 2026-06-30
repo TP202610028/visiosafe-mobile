@@ -40,6 +40,7 @@ interface DrivingSessionDao {
         """
         SELECT * FROM driving_sessions
         WHERE ownerUserId = :ownerUserId
+        AND syncState != 'DELETE_PENDING'
         ORDER BY endedAtEpochMs DESC
         """
     )
@@ -53,6 +54,7 @@ interface DrivingSessionDao {
         SELECT * FROM driving_sessions
         WHERE sessionId = :sessionId
         AND ownerUserId = :ownerUserId
+        AND syncState != 'DELETE_PENDING'
         LIMIT 1
         """
     )
@@ -65,6 +67,7 @@ interface DrivingSessionDao {
         """
         SELECT COUNT(*) FROM driving_sessions
         WHERE ownerUserId = :ownerUserId
+        AND syncState != 'DELETE_PENDING'
         """
     )
     suspend fun getSessionCount(
@@ -98,26 +101,56 @@ interface DrivingSessionDao {
 
     @Query(
         """
+        SELECT sessionId FROM driving_sessions
+        WHERE ownerUserId = :ownerUserId
+        AND syncState = 'DELETE_PENDING'
+        ORDER BY endedAtEpochMs ASC
+        """
+    )
+    suspend fun getSessionIdsPendingDeletion(
+        ownerUserId: Int
+    ): List<String>
+
+    @Query(
+        """
+        UPDATE driving_sessions
+        SET syncState = 'DELETE_PENDING',
+            syncedAtEpochMs = NULL
+        WHERE ownerUserId = :ownerUserId
+        AND sessionId = :sessionId
+        AND syncState != 'DELETE_PENDING'
+        """
+    )
+    suspend fun markSessionForDeletion(
+        ownerUserId: Int,
+        sessionId: String
+    ): Int
+
+    @Query(
+        """
+        DELETE FROM driving_sessions
+        WHERE ownerUserId = :ownerUserId
+        AND sessionId = :sessionId
+        """
+    )
+    suspend fun deleteSessionForUser(
+        ownerUserId: Int,
+        sessionId: String
+    ): Int
+
+    @Query(
+        """
         UPDATE driving_sessions
         SET syncState = 'SYNCED',
             syncedAtEpochMs = :syncedAtEpochMs
         WHERE ownerUserId = :ownerUserId
         AND sessionId IN (:sessionIds)
+        AND syncState = 'PENDING'
         """
     )
     suspend fun markSessionsAsSynced(
         ownerUserId: Int,
         sessionIds: List<String>,
         syncedAtEpochMs: Long
-    )
-
-    @Query(
-        """
-        DELETE FROM driving_sessions
-        WHERE ownerUserId = :ownerUserId
-        """
-    )
-    suspend fun clearSessionsForUser(
-        ownerUserId: Int
     )
 }

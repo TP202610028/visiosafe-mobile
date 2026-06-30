@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -72,12 +71,8 @@ fun SettingsScreen(
     onVibrationEnabledChanged: (Boolean) -> Unit,
     onRecalibrate: () -> Unit,
     onOpenHelp: () -> Unit,
-    onClearHistory: () -> Unit,
     onLogout: () -> Unit
 ) {
-    var showClearHistoryDialog by remember {
-        mutableStateOf(false)
-    }
     var showLogoutDialog by remember {
         mutableStateOf(false)
     }
@@ -156,81 +151,6 @@ fun SettingsScreen(
         )
 
         Spacer(Modifier.height(24.dp))
-
-        OutlinedButton(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(
-                width = 1.dp,
-                color = Color(0xFFFF4D5E).copy(alpha = 0.45f)
-            ),
-            onClick = {
-                showClearHistoryDialog = true
-            }
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.DeleteOutline,
-                contentDescription = null,
-                tint = Color(0xFFFF4D5E)
-            )
-
-            Spacer(Modifier.width(10.dp))
-
-            Text(
-                text = "Borrar todo el historial",
-                color = Color(0xFFFF4D5E),
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(Modifier.height(28.dp))
-    }
-
-    if (showClearHistoryDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showClearHistoryDialog = false
-            },
-            containerColor = Color(0xFF11192B),
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFB6BDD2),
-            title = {
-                Text("¿Borrar historial?")
-            },
-            text = {
-                Text(
-                    "Se eliminarán todos los turnos y alertas guardados en este dispositivo. Esta acción no se puede deshacer."
-                )
-            },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF4D5E),
-                        contentColor = Color.Black
-                    ),
-                    onClick = {
-                        onClearHistory()
-                        showClearHistoryDialog = false
-                    }
-                ) {
-                    Text(
-                        text = "Borrar",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = {
-                        showClearHistoryDialog = false
-                    }
-                ) {
-                    Text("Cancelar")
-                }
-            }
-        )
     }
 
     if (showLogoutDialog) {
