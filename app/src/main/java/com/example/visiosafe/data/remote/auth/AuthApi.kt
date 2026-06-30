@@ -11,12 +11,32 @@ interface AuthApi {
     @POST("auth/register")
     suspend fun register(
         @Body request: RegisterRequest
-    ): Response<UserResponseDto>
+    ): Response<EmailChallengeResponseDto>
+
+    @POST("auth/register/verify")
+    suspend fun verifyRegistration(
+        @Body request: EmailCodeVerificationRequest
+    ): Response<TokenPairResponseDto>
+
+    @POST("auth/register/resend")
+    suspend fun resendRegistrationCode(
+        @Body request: EmailRequest
+    ): Response<EmailChallengeResponseDto>
 
     @POST("auth/login")
     suspend fun login(
         @Body request: LoginRequest
     ): Response<TokenPairResponseDto>
+
+    @POST("auth/password-reset/request")
+    suspend fun requestPasswordReset(
+        @Body request: EmailRequest
+    ): Response<GenericMessageResponseDto>
+
+    @POST("auth/password-reset/confirm")
+    suspend fun confirmPasswordReset(
+        @Body request: PasswordResetConfirmRequest
+    ): Response<GenericMessageResponseDto>
 
     @POST("auth/refresh")
     suspend fun refresh(

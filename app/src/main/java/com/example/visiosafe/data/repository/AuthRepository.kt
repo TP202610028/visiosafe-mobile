@@ -2,7 +2,12 @@ package com.example.visiosafe.data.repository
 
 import com.example.visiosafe.data.remote.ApiClient
 import com.example.visiosafe.data.remote.auth.AuthApi
+import com.example.visiosafe.data.remote.auth.EmailChallengeResponseDto
+import com.example.visiosafe.data.remote.auth.EmailCodeVerificationRequest
+import com.example.visiosafe.data.remote.auth.EmailRequest
+import com.example.visiosafe.data.remote.auth.GenericMessageResponseDto
 import com.example.visiosafe.data.remote.auth.LoginRequest
+import com.example.visiosafe.data.remote.auth.PasswordResetConfirmRequest
 import com.example.visiosafe.data.remote.auth.RefreshTokenRequest
 import com.example.visiosafe.data.remote.auth.RegisterRequest
 import com.example.visiosafe.data.remote.auth.TokenPairResponseDto
@@ -27,15 +32,41 @@ class AuthRepository(
     private val authApi: AuthApi = ApiClient.authApi
 ) {
 
-    suspend fun register(
+    suspend fun requestRegistration(
         email: String,
         password: String
-    ): AuthResult<UserResponseDto> {
+    ): AuthResult<EmailChallengeResponseDto> {
         return execute {
             authApi.register(
                 RegisterRequest(
                     email = email.trim(),
                     password = password
+                )
+            )
+        }
+    }
+
+    suspend fun verifyRegistration(
+        email: String,
+        code: String
+    ): AuthResult<TokenPairResponseDto> {
+        return execute {
+            authApi.verifyRegistration(
+                EmailCodeVerificationRequest(
+                    email = email.trim(),
+                    code = code.trim()
+                )
+            )
+        }
+    }
+
+    suspend fun resendRegistrationCode(
+        email: String
+    ): AuthResult<EmailChallengeResponseDto> {
+        return execute {
+            authApi.resendRegistrationCode(
+                EmailRequest(
+                    email = email.trim()
                 )
             )
         }
@@ -50,6 +81,34 @@ class AuthRepository(
                 LoginRequest(
                     email = email.trim(),
                     password = password
+                )
+            )
+        }
+    }
+
+    suspend fun requestPasswordReset(
+        email: String
+    ): AuthResult<GenericMessageResponseDto> {
+        return execute {
+            authApi.requestPasswordReset(
+                EmailRequest(
+                    email = email.trim()
+                )
+            )
+        }
+    }
+
+    suspend fun confirmPasswordReset(
+        email: String,
+        code: String,
+        newPassword: String
+    ): AuthResult<GenericMessageResponseDto> {
+        return execute {
+            authApi.confirmPasswordReset(
+                PasswordResetConfirmRequest(
+                    email = email.trim(),
+                    code = code.trim(),
+                    newPassword = newPassword
                 )
             )
         }

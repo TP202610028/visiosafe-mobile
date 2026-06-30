@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,15 +33,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -49,20 +57,13 @@ import com.example.visiosafe.R
 import com.example.visiosafe.data.repository.AuthResult
 import com.example.visiosafe.data.repository.AuthSessionRepository
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.runtime.remember
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 
 @Composable
 fun LoginScreen(
     authSessionRepository: AuthSessionRepository,
     onAuthenticated: () -> Unit,
-    onRegister: () -> Unit
+    onRegister: () -> Unit,
+    onForgotPassword: () -> Unit
 ) {
     var email by rememberSaveable {
         mutableStateOf("")
@@ -184,12 +185,9 @@ fun LoginScreen(
         )
 
         if (errorMessage != null) {
-            Spacer(Modifier.height(12.dp))
-
-            Text(
+            AuthMessage(
                 text = errorMessage.orEmpty(),
-                color = Color(0xFFFF6675),
-                fontSize = 14.sp
+                color = Color(0xFFFF6675)
             )
         }
 
@@ -202,9 +200,7 @@ fun LoginScreen(
             enabled = !isSubmitting &&
                     email.trim().isNotBlank() &&
                     password.length >= 8,
-            onClick = {
-                submitLogin()
-            },
+            onClick = ::submitLogin,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF00C8FF),
@@ -222,7 +218,21 @@ fun LoginScreen(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
+
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onForgotPassword,
+            enabled = !isSubmitting
+        ) {
+            Text(
+                text = "¿Olvidaste tu contraseña?",
+                color = Color(0xFF8A9AB9),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
 
         TextButton(
             modifier = Modifier.fillMaxWidth(),
@@ -241,7 +251,7 @@ fun LoginScreen(
 @Composable
 fun RegisterScreen(
     authSessionRepository: AuthSessionRepository,
-    onAuthenticated: () -> Unit,
+    onVerificationRequired: (String) -> Unit,
     onLogin: () -> Unit
 ) {
     var email by rememberSaveable {
@@ -299,8 +309,7 @@ fun RegisterScreen(
         }
 
         if (password != confirmPassword) {
-            errorMessage =
-                "Las contraseñas no coinciden."
+            errorMessage = "Las contraseñas no coinciden."
             return
         }
 
@@ -312,13 +321,15 @@ fun RegisterScreen(
 
             when (
                 val result =
-                    authSessionRepository.registerAndLogin(
+                    authSessionRepository.requestRegistration(
                         email = email,
                         password = password
                     )
             ) {
                 is AuthResult.Success -> {
-                    onAuthenticated()
+                    onVerificationRequired(
+                        result.data.email
+                    )
                 }
 
                 is AuthResult.Failure -> {
@@ -332,7 +343,7 @@ fun RegisterScreen(
 
     AuthScreenContainer(
         title = "Crea tu cuenta",
-        subtitle = "Tu historial podrá respaldarse y sincronizarse de forma segura."
+        subtitle = "Te enviaremos un código para verificar que tienes acceso a tu correo."
     ) {
         AuthTextField(
             value = email,
@@ -405,18 +416,13 @@ fun RegisterScreen(
             },
             focusRequester = confirmPasswordFocusRequester,
             imeAction = ImeAction.Done,
-            onImeAction = {
-                submitRegister()
-            }
+            onImeAction = ::submitRegister
         )
 
         if (errorMessage != null) {
-            Spacer(Modifier.height(12.dp))
-
-            Text(
+            AuthMessage(
                 text = errorMessage.orEmpty(),
-                color = Color(0xFFFF6675),
-                fontSize = 14.sp
+                color = Color(0xFFFF6675)
             )
         }
 
@@ -430,9 +436,7 @@ fun RegisterScreen(
                     email.trim().isNotBlank() &&
                     password.length >= 8 &&
                     confirmPassword.length >= 8,
-            onClick = {
-                submitRegister()
-            },
+            onClick = ::submitRegister,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF00C8FF),
@@ -441,9 +445,9 @@ fun RegisterScreen(
         ) {
             Text(
                 text = if (isSubmitting) {
-                    "Creando cuenta..."
+                    "Enviando código..."
                 } else {
-                    "Crear cuenta"
+                    "Enviar código"
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
@@ -464,6 +468,574 @@ fun RegisterScreen(
             )
         }
     }
+}
+
+@Composable
+fun VerifyEmailScreen(
+    email: String,
+    authSessionRepository: AuthSessionRepository,
+    onAuthenticated: () -> Unit,
+    onUseAnotherEmail: () -> Unit
+) {
+    var code by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var errorMessage by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var infoMessage by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var isSubmitting by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var isResending by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+
+    fun verifyCode() {
+        if (isSubmitting || isResending) {
+            return
+        }
+
+        if (code.length != 8) {
+            errorMessage = "Ingresa los 8 dígitos del código."
+            return
+        }
+
+        focusManager.clearFocus()
+
+        scope.launch {
+            isSubmitting = true
+            errorMessage = null
+            infoMessage = null
+
+            when (
+                val result =
+                    authSessionRepository
+                        .verifyRegistrationAndLogin(
+                            email = email,
+                            code = code
+                        )
+            ) {
+                is AuthResult.Success -> {
+                    onAuthenticated()
+                }
+
+                is AuthResult.Failure -> {
+                    errorMessage = result.message
+                }
+            }
+
+            isSubmitting = false
+        }
+    }
+
+    fun resendCode() {
+        if (isSubmitting || isResending) {
+            return
+        }
+
+        scope.launch {
+            isResending = true
+            errorMessage = null
+            infoMessage = null
+
+            when (
+                val result =
+                    authSessionRepository
+                        .resendRegistrationCode(
+                            email = email
+                        )
+            ) {
+                is AuthResult.Success -> {
+                    infoMessage =
+                        "Te enviamos un nuevo código al correo."
+                }
+
+                is AuthResult.Failure -> {
+                    errorMessage = result.message
+                }
+            }
+
+            isResending = false
+        }
+    }
+
+    AuthScreenContainer(
+        title = "Verifica tu correo",
+        subtitle = "Ingresa el código de 8 dígitos enviado a $email"
+    ) {
+        AuthTextField(
+            value = code,
+            onValueChange = {
+                code = it
+                    .filter(Char::isDigit)
+                    .take(8)
+
+                errorMessage = null
+                infoMessage = null
+            },
+            label = "Código de verificación",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null
+                )
+            },
+            keyboardType = KeyboardType.NumberPassword,
+            imeAction = ImeAction.Done,
+            onImeAction = ::verifyCode
+        )
+
+        if (errorMessage != null) {
+            AuthMessage(
+                text = errorMessage.orEmpty(),
+                color = Color(0xFFFF6675)
+            )
+        }
+
+        if (infoMessage != null) {
+            AuthMessage(
+                text = infoMessage.orEmpty(),
+                color = Color(0xFF00C8FF)
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            enabled = !isSubmitting &&
+                    !isResending &&
+                    code.length == 8,
+            onClick = ::verifyCode,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF00C8FF),
+                contentColor = Color(0xFF00111E)
+            )
+        ) {
+            Text(
+                text = if (isSubmitting) {
+                    "Verificando..."
+                } else {
+                    "Verificar y continuar"
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isSubmitting && !isResending,
+            onClick = ::resendCode
+        ) {
+            Text(
+                text = if (isResending) {
+                    "Enviando..."
+                } else {
+                    "Reenviar código"
+                },
+                color = Color(0xFF00C8FF),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isSubmitting && !isResending,
+            onClick = onUseAnotherEmail
+        ) {
+            Text(
+                text = "Usar otro correo",
+                color = Color(0xFF8A9AB9),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+fun ForgotPasswordScreen(
+    authSessionRepository: AuthSessionRepository,
+    onResetCodeRequested: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    var email by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var errorMessage by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var isSubmitting by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+
+    fun requestCode() {
+        if (isSubmitting) {
+            return
+        }
+
+        if (email.trim().isBlank()) {
+            errorMessage = "Ingresa tu correo electrónico."
+            return
+        }
+
+        focusManager.clearFocus()
+
+        scope.launch {
+            isSubmitting = true
+            errorMessage = null
+
+            when (
+                val result =
+                    authSessionRepository.requestPasswordReset(
+                        email = email
+                    )
+            ) {
+                is AuthResult.Success -> {
+                    onResetCodeRequested(
+                        email.trim()
+                    )
+                }
+
+                is AuthResult.Failure -> {
+                    errorMessage = result.message
+                }
+            }
+
+            isSubmitting = false
+        }
+    }
+
+    AuthScreenContainer(
+        title = "Recupera tu contraseña",
+        subtitle = "Te enviaremos un código al correo asociado a tu cuenta."
+    ) {
+        AuthTextField(
+            value = email,
+            onValueChange = {
+                email = it
+                errorMessage = null
+            },
+            label = "Correo electrónico",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Email,
+                    contentDescription = null
+                )
+            },
+            keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Done,
+            onImeAction = ::requestCode
+        )
+
+        if (errorMessage != null) {
+            AuthMessage(
+                text = errorMessage.orEmpty(),
+                color = Color(0xFFFF6675)
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            enabled = !isSubmitting &&
+                    email.trim().isNotBlank(),
+            onClick = ::requestCode,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF00C8FF),
+                contentColor = Color(0xFF00111E)
+            )
+        ) {
+            Text(
+                text = if (isSubmitting) {
+                    "Enviando..."
+                } else {
+                    "Enviar código"
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onBack,
+            enabled = !isSubmitting
+        ) {
+            Text(
+                text = "Volver a iniciar sesión",
+                color = Color(0xFF00C8FF),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+fun ResetPasswordScreen(
+    email: String,
+    authSessionRepository: AuthSessionRepository,
+    onPasswordReset: () -> Unit,
+    onBack: () -> Unit
+) {
+    var code by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var newPassword by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var confirmPassword by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var newPasswordVisible by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var confirmPasswordVisible by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var errorMessage by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var isSubmitting by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    val scope = rememberCoroutineScope()
+    val passwordFocusRequester = remember {
+        FocusRequester()
+    }
+
+    val confirmPasswordFocusRequester = remember {
+        FocusRequester()
+    }
+
+    val focusManager = LocalFocusManager.current
+
+    fun submitReset() {
+        if (isSubmitting) {
+            return
+        }
+
+        if (
+            code.length != 8 ||
+            newPassword.length < 8 ||
+            confirmPassword.length < 8
+        ) {
+            errorMessage =
+                "Completa el código y una contraseña de al menos 8 caracteres."
+            return
+        }
+
+        if (newPassword != confirmPassword) {
+            errorMessage = "Las contraseñas no coinciden."
+            return
+        }
+
+        focusManager.clearFocus()
+
+        scope.launch {
+            isSubmitting = true
+            errorMessage = null
+
+            when (
+                val result =
+                    authSessionRepository.confirmPasswordReset(
+                        email = email,
+                        code = code,
+                        newPassword = newPassword
+                    )
+            ) {
+                is AuthResult.Success -> {
+                    onPasswordReset()
+                }
+
+                is AuthResult.Failure -> {
+                    errorMessage = result.message
+                }
+            }
+
+            isSubmitting = false
+        }
+    }
+
+    AuthScreenContainer(
+        title = "Nueva contraseña",
+        subtitle = "Ingresa el código enviado a $email y crea una nueva contraseña."
+    ) {
+        AuthTextField(
+            value = code,
+            onValueChange = {
+                code = it
+                    .filter(Char::isDigit)
+                    .take(8)
+
+                errorMessage = null
+            },
+            label = "Código de verificación",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null
+                )
+            },
+            keyboardType = KeyboardType.NumberPassword,
+            imeAction = ImeAction.Next,
+            onImeAction = {
+                passwordFocusRequester.requestFocus()
+            }
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        AuthTextField(
+            value = newPassword,
+            onValueChange = {
+                newPassword = it
+                errorMessage = null
+            },
+            label = "Nueva contraseña",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null
+                )
+            },
+            keyboardType = KeyboardType.Password,
+            isPassword = true,
+            passwordVisible = newPasswordVisible,
+            onPasswordVisibilityChanged = {
+                newPasswordVisible = !newPasswordVisible
+            },
+            focusRequester = passwordFocusRequester,
+            imeAction = ImeAction.Next,
+            onImeAction = {
+                confirmPasswordFocusRequester.requestFocus()
+            }
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        AuthTextField(
+            value = confirmPassword,
+            onValueChange = {
+                confirmPassword = it
+                errorMessage = null
+            },
+            label = "Confirmar nueva contraseña",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null
+                )
+            },
+            keyboardType = KeyboardType.Password,
+            isPassword = true,
+            passwordVisible = confirmPasswordVisible,
+            onPasswordVisibilityChanged = {
+                confirmPasswordVisible =
+                    !confirmPasswordVisible
+            },
+            focusRequester = confirmPasswordFocusRequester,
+            imeAction = ImeAction.Done,
+            onImeAction = ::submitReset
+        )
+
+        if (errorMessage != null) {
+            AuthMessage(
+                text = errorMessage.orEmpty(),
+                color = Color(0xFFFF6675)
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            enabled = !isSubmitting &&
+                    code.length == 8 &&
+                    newPassword.length >= 8 &&
+                    confirmPassword.length >= 8,
+            onClick = ::submitReset,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF00C8FF),
+                contentColor = Color(0xFF00111E)
+            )
+        ) {
+            Text(
+                text = if (isSubmitting) {
+                    "Actualizando..."
+                } else {
+                    "Actualizar contraseña"
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onBack,
+            enabled = !isSubmitting
+        ) {
+            Text(
+                text = "Volver",
+                color = Color(0xFF8A9AB9),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthMessage(
+    text: String,
+    color: Color
+) {
+    Spacer(Modifier.height(12.dp))
+
+    Text(
+        text = text,
+        color = color,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center
+    )
 }
 
 @Composable

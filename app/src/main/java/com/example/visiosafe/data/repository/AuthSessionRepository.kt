@@ -3,6 +3,8 @@ package com.example.visiosafe.data.repository
 import android.content.Context
 import com.example.visiosafe.data.auth.AuthSession
 import com.example.visiosafe.data.auth.SecureSessionStore
+import com.example.visiosafe.data.remote.auth.EmailChallengeResponseDto
+import com.example.visiosafe.data.remote.auth.GenericMessageResponseDto
 import com.example.visiosafe.data.remote.auth.TokenPairResponseDto
 import com.example.visiosafe.data.remote.auth.UserResponseDto
 import kotlinx.coroutines.flow.Flow
@@ -33,43 +35,63 @@ class AuthSessionRepository(
         val tokens =
             (tokenResult as AuthResult.Success).data
 
-        val userResult = authRepository.getCurrentUser(
-            accessToken = tokens.accessToken
-        )
-
-        if (userResult is AuthResult.Failure) {
-            return userResult
-        }
-
-        val user =
-            (userResult as AuthResult.Success).data
-
-        val authSession = buildSession(
-            user = user,
-            tokens = tokens
-        )
-
-        sessionStore.save(authSession)
-
-        return AuthResult.Success(authSession)
+        return createAndSaveSession(tokens)
     }
 
-    suspend fun registerAndLogin(
+    suspend fun requestRegistration(
         email: String,
         password: String
-    ): AuthResult<AuthSession> {
-        val registerResult = authRepository.register(
+    ): AuthResult<EmailChallengeResponseDto> {
+        return authRepository.requestRegistration(
             email = email,
             password = password
         )
+    }
 
-        if (registerResult is AuthResult.Failure) {
-            return registerResult
+    suspend fun verifyRegistrationAndLogin(
+        email: String,
+        code: String
+    ): AuthResult<AuthSession> {
+        val tokenResult = authRepository.verifyRegistration(
+            email = email,
+            code = code
+        )
+
+        if (tokenResult is AuthResult.Failure) {
+            return tokenResult
         }
 
-        return login(
+        val tokens =
+            (tokenResult as AuthResult.Success).data
+
+        return createAndSaveSession(tokens)
+    }
+
+    suspend fun resendRegistrationCode(
+        email: String
+    ): AuthResult<EmailChallengeResponseDto> {
+        return authRepository.resendRegistrationCode(
+            email = email
+        )
+    }
+
+    suspend fun requestPasswordReset(
+        email: String
+    ): AuthResult<GenericMessageResponseDto> {
+        return authRepository.requestPasswordReset(
+            email = email
+        )
+    }
+
+    suspend fun confirmPasswordReset(
+        email: String,
+        code: String,
+        newPassword: String
+    ): AuthResult<GenericMessageResponseDto> {
+        return authRepository.confirmPasswordReset(
             email = email,
-            password = password
+            code = code,
+            newPassword = newPassword
         )
     }
 
@@ -157,11 +179,6 @@ class AuthSessionRepository(
     suspend fun logout(): AuthResult<Unit> {
         val currentSession = sessionStore.session.first()
 
-        /*
-         * Se borra primero la sesión local para que el usuario
-         * quede desconectado incluso si Render está dormido,
-         * no hay internet o falla el cierre remoto.
-         */
         sessionStore.clear()
 
         if (currentSession == null) {
@@ -171,6 +188,34 @@ class AuthSessionRepository(
         return authRepository.logout(
             refreshToken = currentSession.refreshToken
         )
+    }
+
+    suspend fun clearLocalSession() {
+        sessionStore.clear()
+    }
+
+    private suspend fun createAndSaveSession(
+        tokens: TokenPairResponseDto
+    ): AuthResult<AuthSession> {
+        val userResult = authRepository.getCurrentUser(
+            accessToken = tokens.accessToken
+        )
+
+        if (userResult is AuthResult.Failure) {
+            return userResult
+        }
+
+        val user =
+            (userResult as AuthResult.Success).data
+
+        val authSession = buildSession(
+            user = user,
+            tokens = tokens
+        )
+
+        sessionStore.save(authSession)
+
+        return AuthResult.Success(authSession)
     }
 
     private fun buildSession(
@@ -200,9 +245,5 @@ class AuthSessionRepository(
                 secondsFromNow
                     .coerceAtLeast(0L)
                     .times(1_000L)
-    }
-
-    suspend fun clearLocalSession() {
-        sessionStore.clear()
     }
 }
