@@ -64,6 +64,7 @@ import androidx.navigation.navArgument
 import com.example.visiosafe.ui.screens.auth.ForgotPasswordScreen
 import com.example.visiosafe.ui.screens.auth.ResetPasswordScreen
 import com.example.visiosafe.ui.screens.auth.VerifyEmailScreen
+import androidx.compose.runtime.saveable.rememberSaveable
 
 private object AppRoute {
     const val BOOTSTRAP = "bootstrap"
@@ -141,9 +142,24 @@ fun AppNavigation() {
 
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    var forceInitialSetupAfterAuth by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     fun navigateToBootstrapAfterAuth() {
         navController.navigate(AppRoute.BOOTSTRAP) {
+            popUpTo(AppRoute.LOGIN) {
+                inclusive = true
+            }
+
+            launchSingleTop = true
+        }
+    }
+
+    fun navigateToInitialSetupAfterNewAccount() {
+        forceInitialSetupAfterAuth = true
+
+        navController.navigate(AppRoute.ONBOARDING) {
             popUpTo(AppRoute.LOGIN) {
                 inclusive = true
             }
@@ -232,7 +248,7 @@ fun AppNavigation() {
                 email = email,
                 authSessionRepository = authSessionRepository,
                 onAuthenticated = {
-                    navigateToBootstrapAfterAuth()
+                    navigateToInitialSetupAfterNewAccount()
                 },
                 onUseAnotherEmail = {
                     navController.popBackStack()
