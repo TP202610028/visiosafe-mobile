@@ -163,6 +163,10 @@ class FaceAnalyzer(
                 context,
                 options
             )
+
+        fun close() {
+            detector.close()
+        }
     }
 
     @ExperimentalGetImage
@@ -180,7 +184,7 @@ class FaceAnalyzer(
 
                 detector.detectAsync(
                     mpImage,
-                    System.currentTimeMillis()
+                    SystemClock.uptimeMillis()
                 )
             }
             catch(e:Exception){

@@ -11,6 +11,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 @Composable
 fun CameraPreview(
@@ -21,6 +25,15 @@ fun CameraPreview(
 ){
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val analysisExecutor = remember {
+        Executors.newSingleThreadExecutor()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            analysisExecutor.shutdown()
+        }
+    }
 
     AndroidView(
         modifier = modifier,
@@ -62,13 +75,16 @@ fun CameraPreview(
                             )
                             .build()
                     imageAnalysis.setAnalyzer(
-                        ContextCompat.getMainExecutor(
-                            context
-                        ),
+                        analysisExecutor,
                         FaceAnalyzer(
                             context
-                        ){ metrics ->
-                            onFaceDetected(metrics)
+                        ) { metrics ->
+
+                            ContextCompat
+                                .getMainExecutor(context)
+                                .execute {
+                                    onFaceDetected(metrics)
+                                }
                         }
                     )
 
