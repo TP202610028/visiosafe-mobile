@@ -60,6 +60,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Logout
+import com.example.visiosafe.BuildConfig
 
 @Composable
 fun SettingsScreen(
@@ -575,7 +576,7 @@ private fun InformationCard(
                 icon = Icons.Outlined.Info,
                 iconColor = Color(0xFF7F8AA8),
                 title = "Acerca de VisioSafe",
-                description = "Versión 1.0"
+                description = "Versión ${BuildConfig.VERSION_NAME}"
             )
         }
     }
